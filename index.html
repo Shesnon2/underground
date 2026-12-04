@@ -55,7 +55,6 @@ section{display:none}section.on{display:block}
 
 <section id="encontros" class="on">
 <div id="ev"></div>
-<div class="card"><h2>Confirmar presença</h2><input id="nome" placeholder="Seu nome"><input id="carro" placeholder="Seu carro (modelo e ano)"><button class="btn" data-a="conf">Confirmar pelo WhatsApp</button></div>
 </section>
 <section id="garagem"><div id="gar"></div></section>
 <section id="loja"><div class="card"><h2>Loja Underground</h2><div id="itens"></div></div></section>
@@ -83,10 +82,24 @@ function go(t){document.querySelectorAll("nav button,section").forEach(x=>x.clas
 async function loadEv(){
  const {data,error}=await SB.from("events").select("*").order("data");
  if(error){$("ev").innerHTML='<div class="card muted">Não foi possível carregar os encontros.</div>';return}
+ let rs=[];
+ if(user){const r=await SB.from("rsvps").select("*");rs=r.data||[]}
  const hoje=new Date().toLocaleDateString("sv-SE");
  const prox=data.filter(e=>e.data>=hoje),ant=data.filter(e=>e.data<hoje).reverse().slice(0,5);
- const card=e=>`<div class="item"><div class="big price">${fmt(e.data)}${e.hora?" · "+esc(e.hora):""}</div><b>${esc(e.titulo)}</b><div class="muted">📍 ${esc(e.local||"Local a definir")}</div>${admin?`<button class="lnk" data-a="del" data-id="${e.id}">Excluir</button>`:""}</div>`;
- $("ev").innerHTML=`<div class="card"><h2>Próximos encontros</h2>${prox.map(card).join("")||'<p class="muted">Nenhum encontro marcado ainda.</p>'}</div>`+(ant.length?`<div class="card"><h2>Encontros anteriores</h2>${ant.map(card).join("")}</div>`:"");
+ const card=(e,fut)=>{
+  const l=rs.filter(r=>r.event_id===e.id),eu=user&&l.some(r=>r.user_id===user.id);
+  const bt=!fut?"":user?`<button class="btn small" style="margin:8px 0" data-a="rs" data-id="${e.id}">${eu?"Cancelar presença":"Confirmar presença"}</button>`:'<button class="btn small alt" style="margin:8px 0" data-a="go" data-id="conta">Entre para confirmar presença</button>';
+  const ls=user?`<details><summary class="muted">${l.length} confirmado${l.length===1?"":"s"}</summary>${l.map(r=>`<div class="muted">• ${esc(r.nome)}${r.modelo?" · "+esc(r.modelo):""}</div>`).join("")||'<div class="muted">Ninguém ainda.</div>'}</details>`:"";
+  return `<div class="item"><div class="big price">${fmt(e.data)}${e.hora?" · "+esc(e.hora):""}</div><b>${esc(e.titulo)}</b><div class="muted">📍 ${esc(e.local||"Local a definir")}</div>${bt}${ls}${admin?`<div><button class="lnk" data-a="del" data-id="${e.id}">Excluir encontro</button></div>`:""}</div>`};
+ $("ev").innerHTML=`<div class="card"><h2>Próximos encontros</h2>${prox.map(e=>card(e,true)).join("")||'<p class="muted">Nenhum encontro marcado ainda.</p>'}</div>`+(ant.length?`<div class="card"><h2>Encontros anteriores</h2>${ant.map(e=>card(e,false)).join("")}</div>`:"");
+}
+async function rsvp(id){
+ const {data:c}=await SB.from("cars").select("nome,modelo").eq("user_id",user.id).maybeSingle();
+ if(!c){alert("Cadastre seu carro na aba Conta antes de confirmar presença.");go("conta");return}
+ const {data:j}=await SB.from("rsvps").select("event_id").eq("event_id",id).eq("user_id",user.id);
+ const r=j&&j.length?await SB.from("rsvps").delete().eq("event_id",id).eq("user_id",user.id):await SB.from("rsvps").insert({event_id:id,user_id:user.id,nome:c.nome,modelo:c.modelo});
+ if(r.error)alert("Erro: "+r.error.message);
+ loadEv();
 }
 async function loadCars(){
  if(!user){$("gar").innerHTML='<div class="card"><h2>Garagem da galera</h2><p class="muted">Entre na sua conta para ver os carros dos membros.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
@@ -136,7 +149,8 @@ document.addEventListener("click",async e=>{
  const b=e.target.closest("[data-a]");if(!b)return;
  const a=b.dataset.a,id=b.dataset.id;
  if(a==="go")go(id);
- else if(a==="conf"){const n=$("nome").value.trim(),c=$("carro").value.trim();if(!n){$("nome").focus();return}window.open(wa("Presença confirmada no próximo encontro! Nome: "+n+(c?" | Carro: "+c:"")),"_blank")}
+ else if(a==="rs")await rsvp(id);
+
  else if(a==="in"||a==="up")auth(a==="up");
  else if(a==="out")await SB.auth.signOut();
  else if(a==="save")salvar();
