@@ -42,6 +42,11 @@ section{display:none}section.on{display:block}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .logo{filter:none}}
 :root[data-theme="dark"] .logo{filter:none}
 .sub{text-align:center}
+.car img,.pimg{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;margin-bottom:8px}
+.lnk{background:none;border:0;color:var(--accent);padding:4px 0;font-size:13px;cursor:pointer}
+.msg{color:var(--accent);font-size:14px;margin:8px 0}
+.btn.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.big{font-size:18px}
 </style>
 </head>
 <body>
@@ -49,84 +54,99 @@ section{display:none}section.on{display:block}
 <p class="sub">Carros, encontros e cultura automotiva · Juiz de Fora</p>
 
 <section id="encontros" class="on">
-  <div class="card">
-    <h2>Próximo encontro</h2>
-    <div class="big" id="data"></div>
-    <div class="muted" id="local"></div>
-    <div class="muted" id="obs"></div>
-  </div>
-  <div class="card">
-    <h2>Confirmar presença</h2>
-    <input id="nome" placeholder="Seu nome" autocomplete="name">
-    <input id="carro" placeholder="Seu carro (modelo e ano)">
-    <button class="btn" onclick="confirmar()">Confirmar pelo WhatsApp</button>
-  </div>
-  <div class="card">
-    <h2>Sobre o grupo</h2>
-    <p class="muted" style="margin:0">Encontros quinzenais com mais de 50 carros por edição. Venha mostrar o seu e conhecer a galera.</p>
-  </div>
+<div id="ev"></div>
+<div class="card"><h2>Confirmar presença</h2><input id="nome" placeholder="Seu nome"><input id="carro" placeholder="Seu carro (modelo e ano)"><button class="btn" data-a="conf">Confirmar pelo WhatsApp</button></div>
 </section>
-
-<section id="membros">
-  <div class="card"><h2>Garagem da galera</h2><div id="lista"></div></div>
-  <div class="card">
-    <h2>Quer entrar na lista?</h2>
-    <p class="muted" style="margin:0">Mande seu nome, carro e uma foto pelo WhatsApp.</p>
-    <a class="btn" id="entrar" target="_blank" rel="noopener">Enviar meu carro</a>
-  </div>
-</section>
-
-<section id="loja">
-  <div class="card"><h2>Loja Underground</h2><div id="itens"></div></div>
-</section>
-
+<section id="garagem"><div id="gar"></div></section>
+<section id="loja"><div class="card"><h2>Loja Underground</h2><div id="itens"></div></div></section>
+<section id="conta"><div id="ct"></div></section>
 <nav>
-  <button class="on" data-t="encontros"><b>📍</b>Encontros</button>
-  <button data-t="membros"><b>🚗</b>Garagem</button>
-  <button data-t="loja"><b>🛍️</b>Loja</button>
+<button class="on" data-a="go" data-id="encontros"><b>📍</b>Encontros</button>
+<button data-a="go" data-id="garagem"><b>🚗</b>Garagem</button>
+<button data-a="go" data-id="loja"><b>🛍️</b>Loja</button>
+<button data-a="go" data-id="conta"><b>👤</b>Conta</button>
 </nav>
-
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
-// ===== EDITE AQUI (peça ao Claude para atualizar) =====
-const CONFIG = {
-  whatsapp: "5532984780704",
-  encontro: { data: "Quinta-feira, 26/11", local: "Local a definir", obs: "Horário e local em breve" },
-  carros: [
-    { dono: "Nome do membro", carro: "Citroën C4 VTR" },
-    { dono: "Nome do membro", carro: "Modelo e ano" }
-  ],
-  loja: [
-    { nome: "Camiseta Underground", preco: "R$ 00,00" },
-    { nome: "Adesivo oficial", preco: "R$ 00,00" },
-    { nome: "Boné", preco: "R$ 00,00" }
-  ]
-};
-// =====================================================
-const wa = (t) => "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(t);
-const $ = (id) => document.getElementById(id);
-$("data").textContent = CONFIG.encontro.data;
-$("local").textContent = "📍 " + CONFIG.encontro.local;
-$("obs").textContent = CONFIG.encontro.obs;
-$("lista").innerHTML = CONFIG.carros.map(c => '<div class="item"><b></b><div class="muted"></div></div>').join("");
-[...$("lista").children].forEach((el, i) => { el.querySelector("b").textContent = CONFIG.carros[i].dono; el.querySelector(".muted").textContent = CONFIG.carros[i].carro; });
-$("itens").innerHTML = CONFIG.loja.map(() => '<div class="item row"><div><b></b><div class="price"></div></div><a class="btn small" target="_blank" rel="noopener">Pedir</a></div>').join("");
-[...$("itens").children].forEach((el, i) => {
-  const it = CONFIG.loja[i];
-  el.querySelector("b").textContent = it.nome;
-  el.querySelector(".price").textContent = it.preco;
-  el.querySelector("a").href = wa("Olá! Quero pedir: " + it.nome);
-});
-$("entrar").href = wa("Olá! Quero entrar na garagem da Underground JF. Meu carro: ");
-function confirmar() {
-  const n = $("nome").value.trim(), c = $("carro").value.trim();
-  if (!n) { $("nome").focus(); return; }
-  window.open(wa("Presença confirmada no próximo encontro! Nome: " + n + (c ? " | Carro: " + c : "")), "_blank");
+const SB=supabase.createClient("https://orijjgjlaphstxpfhujz.supabase.co","sb_publishable_eyARqLun3tIe1MOpaRanRg_moYzPa1Q");
+const WA="5532984780704";
+// ===== LOJA: edite aqui (peça ao Claude) =====
+const LOJA=[{nome:"Camiseta Underground",preco:"R$ 00,00"},{nome:"Adesivo oficial",preco:"R$ 00,00"},{nome:"Boné",preco:"R$ 00,00"}];
+let user=null,admin=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const wa=t=>"https://wa.me/"+WA+"?text="+encodeURIComponent(t);
+const msg=t=>{const m=$("msg");if(m)m.textContent=t};
+const fmt=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"});
+$("itens").innerHTML=LOJA.map((p,i)=>`<div class="item row"><div><b>${esc(p.nome)}</b><div class="price">${esc(p.preco)}</div></div><a class="btn small" target="_blank" rel="noopener" href="${wa("Olá! Quero pedir: "+p.nome)}">Pedir</a></div>`).join("");
+function go(t){document.querySelectorAll("nav button,section").forEach(x=>x.classList.remove("on"));document.querySelector('nav [data-id="'+t+'"]').classList.add("on");$(t).classList.add("on");scrollTo(0,0)}
+async function loadEv(){
+ const {data,error}=await SB.from("events").select("*").order("data");
+ if(error){$("ev").innerHTML='<div class="card muted">Não foi possível carregar os encontros.</div>';return}
+ const hoje=new Date().toLocaleDateString("sv-SE");
+ const prox=data.filter(e=>e.data>=hoje),ant=data.filter(e=>e.data<hoje).reverse().slice(0,5);
+ const card=e=>`<div class="item"><div class="big price">${fmt(e.data)}${e.hora?" · "+esc(e.hora):""}</div><b>${esc(e.titulo)}</b><div class="muted">📍 ${esc(e.local||"Local a definir")}</div>${admin?`<button class="lnk" data-a="del" data-id="${e.id}">Excluir</button>`:""}</div>`;
+ $("ev").innerHTML=`<div class="card"><h2>Próximos encontros</h2>${prox.map(card).join("")||'<p class="muted">Nenhum encontro marcado ainda.</p>'}</div>`+(ant.length?`<div class="card"><h2>Encontros anteriores</h2>${ant.map(card).join("")}</div>`:"");
 }
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button,section").forEach(e => e.classList.remove("on"));
-  b.classList.add("on"); $(b.dataset.t).classList.add("on"); window.scrollTo(0, 0);
+async function loadCars(){
+ if(!user){$("gar").innerHTML='<div class="card"><h2>Garagem da galera</h2><p class="muted">Entre na sua conta para ver os carros dos membros.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
+ const {data,error}=await SB.from("cars").select("*").eq("aprovado",true).order("created_at",{ascending:false});
+ if(error){$("gar").innerHTML='<div class="card muted">Não foi possível carregar a garagem.</div>';return}
+ $("gar").innerHTML=data.map(c=>`<div class="card car">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b><div class="muted">${esc(c.modelo)}</div></div>`).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
+}
+async function loadConta(){
+ const el=$("ct");
+ if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password"><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><div class="msg" id="msg"></div></div>';return}
+ const {data:c}=await SB.from("cars").select("*").eq("user_id",user.id).maybeSingle();
+ let h=`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo e ano do carro" value="${esc(c&&c.modelo)}"><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div><button class="btn alt" data-a="out">Sair</button>`;
+ if(admin){
+  const {data:p}=await SB.from("cars").select("*").eq("aprovado",false);
+  h+=`<div class="card" style="margin-top:12px"><h2>Admin: novo encontro</h2><input id="et" placeholder="Título (ex: Encontro Underground)"><input id="ed" type="date"><input id="eh" placeholder="Horário (ex: 19h)"><input id="el" placeholder="Local"><button class="btn" data-a="ev">Publicar encontro</button><div class="msg" id="msg2"></div></div><div class="card"><h2>Admin: aprovar carros</h2>`+((p||[]).map(x=>`<div class="item">${x.foto_url?`<img class="pimg" src="${esc(x.foto_url)}" alt="">`:""}<b>${esc(x.nome)}</b><div class="muted">${esc(x.modelo)}</div><button class="lnk" data-a="ok" data-id="${x.id}">Aprovar</button> <button class="lnk" data-a="rm" data-id="${x.id}">Remover</button></div>`).join("")||'<p class="muted">Nenhum carro pendente.</p>')+"</div>";
+ }
+ el.innerHTML=h;
+}
+function redim(f){return new Promise(ok=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height));const c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);c.toBlob(ok,"image/jpeg",.8)};i.src=URL.createObjectURL(f)})}
+async function auth(novo){
+ const email=$("em").value.trim(),password=$("pw").value;
+ if(!email||password.length<6){msg("Informe e-mail e senha com 6 ou mais caracteres.");return}
+ const {data,error}=novo?await SB.auth.signUp({email,password}):await SB.auth.signInWithPassword({email,password});
+ if(error)msg(/Invalid login/.test(error.message)?"E-mail ou senha incorretos.":"Erro: "+error.message);
+ else if(novo&&!data.session)msg("Conta criada. Confirme pelo link enviado ao seu e-mail.");
+}
+async function salvar(){
+ const nome=$("cn").value.trim(),modelo=$("cm").value.trim(),f=$("cf").files[0];
+ if(!nome||!modelo){msg("Preencha nome e modelo.");return}
+ msg("Salvando...");
+ const {data:c}=await SB.from("cars").select("foto_url").eq("user_id",user.id).maybeSingle();
+ let foto_url=c?c.foto_url:null;
+ if(f){const path=user.id+"/"+Date.now()+".jpg";const up=await SB.storage.from("fotos").upload(path,await redim(f),{contentType:"image/jpeg"});
+  if(up.error){msg("Erro ao enviar a foto: "+up.error.message);return}
+  foto_url=SB.storage.from("fotos").getPublicUrl(path).data.publicUrl}
+ const r=await SB.from("cars").upsert({user_id:user.id,nome,modelo,foto_url,aprovado:false},{onConflict:"user_id"});
+ await loadConta();msg(r.error?"Erro: "+r.error.message:"Enviado! Seu carro aparece na Garagem após a aprovação.");
+}
+async function novoEvento(){
+ const titulo=$("et").value.trim(),data=$("ed").value;
+ if(!titulo||!data){$("msg2").textContent="Informe título e data.";return}
+ const r=await SB.from("events").insert({titulo,data,hora:$("eh").value.trim()||null,local:$("el").value.trim()||null});
+ if(r.error){$("msg2").textContent="Erro: "+r.error.message;return}
+ await loadEv();await loadConta();$("msg2").textContent="Encontro publicado!";
+}
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-a]");if(!b)return;
+ const a=b.dataset.a,id=b.dataset.id;
+ if(a==="go")go(id);
+ else if(a==="conf"){const n=$("nome").value.trim(),c=$("carro").value.trim();if(!n){$("nome").focus();return}window.open(wa("Presença confirmada no próximo encontro! Nome: "+n+(c?" | Carro: "+c:"")),"_blank")}
+ else if(a==="in"||a==="up")auth(a==="up");
+ else if(a==="out")await SB.auth.signOut();
+ else if(a==="save")salvar();
+ else if(a==="ev")novoEvento();
+ else if(a==="ok"){await SB.from("cars").update({aprovado:true}).eq("id",id);loadConta()}
+ else if(a==="rm"){await SB.from("cars").delete().eq("id",id);loadConta()}
+ else if(a==="del"&&confirm("Excluir este encontro?")){await SB.from("events").delete().eq("id",id);loadEv()}
 });
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
+SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;loadEv();loadCars();loadConta()},0)});
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
 </script>
 </body>
 </html>
