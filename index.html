@@ -54,6 +54,9 @@ section{display:none}section.on{display:block}
 .cart span{color:#d4d4d8;font-size:14px}
 .cart .qr{background:#fff;padding:6px;border-radius:8px;width:96px;height:96px;flex:none}
 .cart .qr svg{width:100%;height:100%;display:block}
+select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;margin:6px 0}
+.selo{display:inline-block;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;margin:6px 4px 0 0}
+.cart .selo{background:#ffffff14;border-color:#ffffff33;color:#fff}
 </style>
 </head>
 <body>
@@ -114,29 +117,38 @@ async function loadCars(){
  if(!user){$("gar").innerHTML='<div class="card"><h2>Garagem da galera</h2><p class="muted">Entre na sua conta para ver os carros dos membros.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
  const {data,error}=await SB.from("cars").select("*").eq("aprovado",true).order("created_at",{ascending:false});
  if(error){$("gar").innerHTML='<div class="card muted">Não foi possível carregar a garagem.</div>';return}
- $("gar").innerHTML=data.map(c=>`<div class="card car">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b><div class="muted">${esc(c.modelo)}</div></div>`).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
+ const {data:ct}=await SB.rpc("contagem_presencas");const cm={};(ct||[]).forEach(r=>cm[r.user_id]=Number(r.total));
+ $("gar").innerHTML=data.map(c=>`<div class="card car">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b><div class="muted">${esc(c.modelo)}</div>${selosHtml(cm[c.user_id]||0)}</div>`).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
 }
 async function loadConta(){
  const el=$("ct");
  if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password"><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><div class="msg" id="msg"></div></div>';return}
  const {data:c}=await SB.from("cars").select("*").eq("user_id",user.id).maybeSingle();
- let h=(c&&c.aprovado?cartao(c):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo e ano do carro" value="${esc(c&&c.modelo)}"><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div><button class="btn alt" data-a="out">Sair</button>`;
+ const ck=await SB.from("checkins").select("event_id",{count:"exact",head:true}).eq("user_id",user.id);const tot=ck.count||0;
+ let h=(c&&c.aprovado?cartao(c,tot):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo e ano do carro" value="${esc(c&&c.modelo)}"><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div><button class="btn alt" data-a="out">Sair</button>`;
  if(admin){
   const {data:p}=await SB.from("cars").select("*").eq("aprovado",false);
   h+=`<div class="card" style="margin-top:12px"><h2>Admin: novo encontro</h2><input id="et" placeholder="Título (ex: Encontro Underground)"><input id="ed" type="date"><input id="eh" placeholder="Horário (ex: 19h)"><input id="el" placeholder="Local"><button class="btn" data-a="ev">Publicar encontro</button><div class="msg" id="msg2"></div></div><div class="card"><h2>Admin: aprovar carros</h2>`+((p||[]).map(x=>`<div class="item">${x.foto_url?`<img class="pimg" src="${esc(x.foto_url)}" alt="">`:""}<b>${esc(x.nome)}</b><div class="muted">${esc(x.modelo)}</div><button class="lnk" data-a="ok" data-id="${x.id}">Aprovar</button> <button class="lnk" data-a="rm" data-id="${x.id}">Remover</button></div>`).join("")||'<p class="muted">Nenhum carro pendente.</p>')+"</div>";
  }
  el.innerHTML=h;
 }
-function cartao(c){
+const SELOS=[[3,"🔥","Frequente"],[5,"⭐","Veterano"],[10,"🏆","Lenda"]];
+function selosHtml(n){return '<div>'+'<span class="selo">🏁 '+n+' encontro'+(n===1?'':'s')+'</span>'+SELOS.filter(s=>n>=s[0]).map(s=>'<span class="selo">'+s[1]+' '+s[2]+'</span>').join("")+'</div>'}
+function cartao(c,n){
  const url=location.origin+location.pathname+"#v="+user.id;
  let q="";try{const k=qrcode(0,"M");k.addData(url);k.make();q=k.createSvgTag(4,0)}catch(e){}
  const d=new Date(user.created_at).toLocaleDateString("pt-BR",{month:"2-digit",year:"numeric"});
- return `<div class="cart"><div><img class="cl" src="${document.querySelector(".logo").src}" alt=""><small>MEMBRO</small><b>${esc(c.nome)}</b><span>${esc(c.modelo)}</span><small>Nº ${user.id.slice(0,6).toUpperCase()} · desde ${d}</small></div>${q?`<div class="qr">${q}</div>`:""}</div>`;
+ return `<div class="cart"><div><img class="cl" src="${document.querySelector(".logo").src}" alt=""><small>MEMBRO</small><b>${esc(c.nome)}</b><span>${esc(c.modelo)}</span><small>Nº ${user.id.slice(0,6).toUpperCase()} · desde ${d}</small><div style="margin-top:6px">${selosHtml(n)}</div></div>${q?`<div class="qr">${q}</div>`:""}</div>`;
 }
 async function verifica(){
  const m=location.hash.match(/^#v=([0-9a-f-]{36})$/);if(!m||!admin)return;
- const {data:c}=await SB.from("cars").select("*").eq("user_id",m[1]).maybeSingle();
- $("ver").innerHTML='<div class="card"><h2>Verificação de membro</h2>'+(c?`<b>${esc(c.nome)}</b><div class="muted">${esc(c.modelo)}</div><p class="msg">${c.aprovado?"✅ Membro ativo":"⏳ Cadastro pendente de aprovação"}</p>`:'<p class="msg">❌ Membro não encontrado</p>')+"</div>";
+ const uid=m[1],box=$("ver");
+ const {data:c}=await SB.from("cars").select("*").eq("user_id",uid).maybeSingle();
+ if(!c){box.innerHTML='<div class="card"><h2>Check-in de membro</h2><p class="msg">❌ Membro não encontrado</p></div>';return}
+ const {data:ev}=await SB.from("events").select("id,titulo,data").order("data",{ascending:false}).limit(10);
+ const {count}=await SB.from("checkins").select("event_id",{count:"exact",head:true}).eq("user_id",uid);
+ const hoje=new Date().toLocaleDateString("sv-SE"),pad=((ev||[]).find(e=>e.data<=hoje)||(ev||[])[0]||{}).id;
+ box.innerHTML=`<div class="card"><h2>Check-in de membro</h2><b>${esc(c.nome)}</b><div class="muted">${esc(c.modelo)}</div><p class="msg">${c.aprovado?"✅ Membro ativo":"⏳ Cadastro pendente de aprovação"} · ${count||0} encontro(s)</p>`+((ev||[]).length?`<select id="vev">${ev.map(e=>`<option value="${e.id}"${e.id===pad?" selected":""}>${fmt(e.data)} · ${esc(e.titulo)}</option>`).join("")}</select><button class="btn" data-a="ck" data-id="${uid}">Marcar presença</button>`:'<p class="muted">Crie um encontro primeiro.</p>')+'<div class="msg" id="msg3"></div></div>';
  scrollTo(0,0);
 }
 function redim(f){return new Promise(ok=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height));const c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);c.toBlob(ok,"image/jpeg",.8)};i.src=URL.createObjectURL(f)})}
@@ -171,6 +183,7 @@ document.addEventListener("click",async e=>{
  const a=b.dataset.a,id=b.dataset.id;
  if(a==="go")go(id);
  else if(a==="rs")await rsvp(id);
+ else if(a==="ck"){const r=await SB.from("checkins").insert({event_id:$("vev").value,user_id:id});$("msg3").textContent=r.error?(r.error.code==="23505"?"Presença já registrada neste encontro.":"Erro: "+r.error.message):"✅ Presença registrada!"}
 
  else if(a==="in"||a==="up")auth(a==="up");
  else if(a==="out")await SB.auth.signOut();
@@ -181,6 +194,7 @@ document.addEventListener("click",async e=>{
  else if(a==="del"&&confirm("Excluir este encontro?")){await SB.from("events").delete().eq("id",id);loadEv()}
 });
 SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;loadEv();loadCars();loadConta();verifica()},0)});
+addEventListener("hashchange",verifica);
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
 </script>
 </body>
