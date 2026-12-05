@@ -62,6 +62,7 @@ button:disabled{opacity:.5}
 .rec{padding:6px 0;border-top:1px solid var(--line);font-size:14px;word-break:break-word}
 .car{cursor:pointer}
 #perfil{display:none;position:fixed;left:0;right:0;top:0;bottom:0;background:var(--bg);overflow:auto;z-index:50;max-width:560px;margin:0 auto;padding:16px 16px 40px;padding-top:calc(16px + env(safe-area-inset-top,0px))}
+textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;margin:6px 0;font-family:inherit;resize:vertical}
 </style>
 </head>
 <body>
@@ -133,12 +134,12 @@ async function loadCars(){
  CM={};(a.data||[]).forEach(r=>CM[r.user_id]=Number(r.total));
  RX={};(b.data||[]).forEach(r=>RX[r.car_id]={total:Number(r.total),semana:Number(r.semana),eu:r.eu});
  CARS=data.slice().sort((p,q)=>fx(q.id).semana-fx(p.id).semana);
- $("gar").innerHTML=CARS.map(c=>{const x=fx(c.id),own=c.user_id===user.id;return `<div class="card car${chama(c.id)?" chama":""}" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${chama(c.id)?' <span class="selo">🔥 Em chamas</span>':""}<div class="muted">${esc(c.modelo)}</div>${selosHtml(CM[c.user_id]||0)}<div class="row" style="margin-top:8px"><button class="btn small${x.eu?"":" alt"}" data-a="fg" data-id="${c.id}"${own?" disabled":""}>🔥 ${x.total}</button>${admin?`<button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button>`:""}</div></div>`}).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
+ $("gar").innerHTML=CARS.map(c=>{const x=fx(c.id),own=c.user_id===user.id;return `<div class="card car${chama(c.id)?" chama":""}" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${chama(c.id)?' <span class="selo">🔥 Em chamas</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0)}<div class="row" style="margin-top:8px"><button class="btn small${x.eu?"":" alt"}" data-a="fg" data-id="${c.id}"${own?" disabled":""}>🔥 ${x.total}</button>${admin?`<button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button>`:""}</div></div>`}).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
 }
 function perfil(id){
  const c=CARS.find(x=>x.id===id);if(!c)return;
  const x=fx(id),own=c.user_id===user.id,p=$("perfil");
- p.innerHTML=`<button class="lnk" data-a="pc">← Voltar</button><div class="card${chama(id)?" chama":""}">${c.foto_url?`<img class="pimg" style="aspect-ratio:auto;max-height:60vh" src="${esc(c.foto_url)}" alt="">`:""}<h2>${esc(c.nome)}${chama(id)?" 🔥":""}</h2><div class="muted">${esc(c.modelo)}</div>${selosHtml(CM[c.user_id]||0)}<p class="msg">🔥 ${x.total} no total · ${x.semana} nesta semana${chama(id)?" · Em chamas!":" · faltam "+(LIMIAR-x.semana)+" pra pegar fogo"}</p><button class="btn${x.eu?"":" alt"}" data-a="fg" data-id="${id}"${own?" disabled":""}>${x.eu?"🔥 Você acendeu":"🔥 Acender"}</button></div>`;
+ p.innerHTML=`<button class="lnk" data-a="pc">← Voltar</button><div class="card${chama(id)?" chama":""}">${c.foto_url?`<img class="pimg" style="aspect-ratio:auto;max-height:60vh" src="${esc(c.foto_url)}" alt="">`:""}<h2>${esc(c.nome)}${chama(id)?" 🔥":""}</h2><div class="muted">${esc(c.modelo)}</div>${fichaHtml(c)}${selosHtml(CM[c.user_id]||0)}<p class="msg">🔥 ${x.total} no total · ${x.semana} nesta semana${chama(id)?" · Em chamas!":" · faltam "+(LIMIAR-x.semana)+" pra pegar fogo"}</p><button class="btn${x.eu?"":" alt"}" data-a="fg" data-id="${id}"${own?" disabled":""}>${x.eu?"🔥 Você acendeu":"🔥 Acender"}</button></div>`;
  p.style.display="block";p.scrollTop=0;
 }
 async function reagir(id){
@@ -151,7 +152,7 @@ async function loadConta(){
  if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password"><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><div class="msg" id="msg"></div></div>';return}
  const {data:c}=await SB.from("cars").select("*").eq("user_id",user.id).maybeSingle();
  const ck=await SB.from("checkins").select("event_id",{count:"exact",head:true}).eq("user_id",user.id);const tot=ck.count||0;
- let h=(c&&c.aprovado?cartao(c,tot):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo e ano do carro" value="${esc(c&&c.modelo)}"><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div><button class="btn alt" data-a="out">Sair</button>`;
+ let h=(c&&c.aprovado?cartao(c,tot):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo (ex: Citroën C4 VTR)" value="${esc(c&&c.modelo)}"><input id="ca" type="number" inputmode="numeric" placeholder="Ano" value="${esc(c&&c.ano)}"><input id="cmo" placeholder="Motor (ex: 1.6, 2.0)" value="${esc(c&&c.motor)}"><input id="cp" type="number" inputmode="numeric" placeholder="Potência em cv (opcional)" value="${esc(c&&c.potencia)}">${sel("cas",["Aspiração","Aspirado","Turbo","Supercharger"],c&&c.aspiracao)}${sel("ces",["Estado do carro","Original","Leve modificação","Preparado"],c&&c.estado)}${sel("cc",["Câmbio","Manual","Automático"],c&&c.cambio)}<input id="ci" placeholder="Instagram do carro (opcional)" value="${esc(c&&c.instagram)}"><textarea id="co" maxlength="500" rows="4" placeholder="Observações: coletor 4 em 1, suspensão, escape...">${esc(c&&c.obs)}</textarea><div class="muted">Foto do carro</div><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div><button class="btn alt" data-a="out">Sair</button>`;
  if(admin){
   const {data:p}=await SB.from("cars").select("*").eq("aprovado",false);
   h+=`<div class="card" style="margin-top:12px"><h2>Admin: novo encontro</h2><input id="et" placeholder="Título (ex: Encontro Underground)"><input id="ed" type="date"><input id="eh" placeholder="Horário (ex: 19h)"><input id="el" placeholder="Local"><div class="muted">Foto do encontro (opcional)</div><input id="ef" type="file" accept="image/*"><button class="btn" data-a="ev">Publicar encontro</button><div class="msg" id="msg2"></div></div><div class="card"><h2>Admin: aprovar carros</h2>`+((p||[]).map(x=>`<div class="item">${x.foto_url?`<img class="pimg" src="${esc(x.foto_url)}" alt="">`:""}<b>${esc(x.nome)}</b><div class="muted">${esc(x.modelo)}</div><button class="lnk" data-a="ok" data-id="${x.id}">Aprovar</button> <button class="lnk" data-a="rm" data-id="${x.id}">Remover</button></div>`).join("")||'<p class="muted">Nenhum carro pendente.</p>')+"</div>";
@@ -160,11 +161,18 @@ async function loadConta(){
 }
 const SELOS=[[3,"🔥","Frequente"],[5,"⭐","Veterano"],[10,"🏆","Lenda"]];
 function selosHtml(n){return '<div>'+'<span class="selo">🏁 '+n+' encontro'+(n===1?'':'s')+'</span>'+SELOS.filter(s=>n>=s[0]).map(s=>'<span class="selo">'+s[1]+' '+s[2]+'</span>').join("")+'</div>'}
+const sel=(id,ops,v)=>`<select id="${id}"><option value="">${ops[0]}</option>${ops.slice(1).map(o=>`<option${o===v?" selected":""}>${o}</option>`).join("")}</select>`;
+function resumo(c){return [((c.motor||"")+(c.aspiracao?" "+c.aspiracao:"")).trim(),c.potencia?c.potencia+" cv":"",c.estado||"",c.ano||""].filter(Boolean).join(" · ")}
+function fichaHtml(c){
+ const ch=[["Ano",c.ano],["Motor",c.motor],["Potência",c.potencia?c.potencia+" cv":""],["Aspiração",c.aspiracao],["Estado",c.estado],["Câmbio",c.cambio]].filter(x=>x[1]).map(x=>`<span class="selo">${x[0]}: ${esc(x[1])}</span>`).join("");
+ const ig=(c.instagram||"").replace(/^.*instagram\.com\//i,"").replace(/^@/,"").split(/[\/?]/)[0];
+ return (ch?`<div>${ch}</div>`:"")+(c.obs?`<p class="muted" style="white-space:pre-wrap">${esc(c.obs)}</p>`:"")+(/^[A-Za-z0-9._]{1,30}$/.test(ig)?`<p><a class="lnk" target="_blank" rel="noopener" href="https://instagram.com/${ig}">📸 @${ig}</a></p>`:"");
+}
 function cartao(c,n){
  const url=location.origin+location.pathname+"#v="+user.id;
  let q="";try{const k=qrcode(0,"M");k.addData(url);k.make();q=k.createSvgTag(4,0)}catch(e){}
  const d=new Date(user.created_at).toLocaleDateString("pt-BR",{month:"2-digit",year:"numeric"});
- return `<div class="cart"><div><img class="cl" src="${document.querySelector(".logo").src}" alt=""><small>MEMBRO</small><b>${esc(c.nome)}</b><span>${esc(c.modelo)}</span><small>Nº ${user.id.slice(0,6).toUpperCase()} · desde ${d}</small><div style="margin-top:6px">${selosHtml(n)}</div></div>${q?`<div class="qr">${q}</div>`:""}</div>`;
+ return `<div class="cart"><div><img class="cl" src="${document.querySelector(".logo").src}" alt=""><small>MEMBRO</small><b>${esc(c.nome)}</b><span>${esc(c.modelo)}</span>${resumo(c)?`<small style="margin-top:4px;color:#fdba74">${esc(resumo(c))}</small>`:""}<small>Nº ${user.id.slice(0,6).toUpperCase()} · desde ${d}</small><div style="margin-top:6px">${selosHtml(n)}</div></div>${q?`<div class="qr">${q}</div>`:""}</div>`;
 }
 async function verifica(){
  const m=location.hash.match(/^#v=([0-9a-f-]{36})$/);if(!m||!admin)return;
@@ -188,14 +196,18 @@ async function auth(novo){
 async function salvar(){
  const nome=$("cn").value.trim(),modelo=$("cm").value.trim(),f=$("cf").files[0];
  if(!nome||!modelo){msg("Preencha nome e modelo.");return}
+ const ano=parseInt($("ca").value,10),pot=parseInt($("cp").value,10);
+ if(ano&&(ano<1900||ano>2100)){msg("Ano inválido.");return}
  msg("Salvando...");
  const {data:c}=await SB.from("cars").select("foto_url").eq("user_id",user.id).maybeSingle();
  let foto_url=c?c.foto_url:null;
  if(f){const path=user.id+"/"+Date.now()+".jpg";const up=await SB.storage.from("fotos").upload(path,await redim(f),{contentType:"image/jpeg"});
   if(up.error){msg("Erro ao enviar a foto: "+up.error.message);return}
   foto_url=SB.storage.from("fotos").getPublicUrl(path).data.publicUrl}
- const r=await SB.from("cars").upsert({user_id:user.id,nome,modelo,foto_url,aprovado:false},{onConflict:"user_id"});
- await loadConta();msg(r.error?"Erro: "+r.error.message:"Enviado! Seu carro aparece na Garagem após a aprovação.");
+ const d={nome,modelo,foto_url,ano:ano||null,motor:$("cmo").value.trim()||null,potencia:pot||null,aspiracao:$("cas").value||null,estado:$("ces").value||null,cambio:$("cc").value||null,instagram:$("ci").value.trim()||null,obs:$("co").value.trim()||null};
+ const r=c?await SB.from("cars").update(d).eq("user_id",user.id):await SB.from("cars").insert({...d,user_id:user.id,aprovado:false});
+ await loadConta();loadCars();
+ msg(r.error?"Erro: "+r.error.message:c?"Salvo! Se mudou o nome ou a foto, o carro passa por nova aprovação.":"Enviado! Seu carro aparece na Garagem após a aprovação.");
 }
 async function novoEvento(){
  const titulo=$("et").value.trim(),data=$("ed").value;
