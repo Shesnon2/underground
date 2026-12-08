@@ -65,6 +65,9 @@ button:disabled{opacity:.5}
 textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;margin:6px 0;font-family:inherit;resize:vertical}
 .gal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin-bottom:8px}
 .gal img{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:4/3;object-fit:cover;border-radius:10px}
+.chips{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -100,7 +103,7 @@ const fmt=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short"
 function go(t){document.querySelectorAll("nav button,section").forEach(x=>x.classList.remove("on"));document.querySelector('nav [data-id="'+t+'"]').classList.add("on");$(t).classList.add("on");scrollTo(0,0)}
 let CARS=[],CM={},RX={};
 const LIMIAR=5,ABERTOS=new Set();
-const fx=id=>RX[id]||{total:0,semana:0,eu:false};
+const fx=id=>RX[id]||{total:0,semana:0,mes:0,eu:false};
 const chama=id=>fx(id).semana>=LIMIAR;
 async function loadEv(){
  const {data,error}=await SB.from("events").select("*").order("data");
@@ -132,10 +135,10 @@ async function loadCars(){
  if(error){$("gar").innerHTML='<div class="card muted">Não foi possível carregar a garagem.</div>';return}
  const [a,b]=await Promise.all([SB.rpc("contagem_presencas"),SB.rpc("contagem_reacoes")]);
  CM={};(a.data||[]).forEach(r=>CM[r.user_id]=Number(r.total));
- RX={};(b.data||[]).forEach(r=>RX[r.car_id]={total:Number(r.total),semana:Number(r.semana),eu:r.eu});
+ RX={};(b.data||[]).forEach(r=>RX[r.car_id]={total:Number(r.n_total),semana:Number(r.n_semana),mes:Number(r.n_mes),eu:r.eu});
  CARS=data.slice().sort((p,q)=>fx(q.id).semana-fx(p.id).semana);
  const bs=CARS.filter(niver);$("niver").innerHTML=bs.length?`<div class="card chama" style="text-align:center">🎂 Hoje é aniversário de <b>${bs.map(c=>esc(c.nome)).join(", ")}</b>! Parabéns! 🎉</div>`:"";
- $("gar").innerHTML=CARS.map(c=>{const x=fx(c.id),own=c.user_id===user.id;return `<div class="card car${chama(c.id)?" chama":""}" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${chama(c.id)?' <span class="selo">🔥 Em chamas</span>':""}${niver(c)?' <span class="selo">🎂 Aniversário hoje!</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0)}<div class="row" style="margin-top:8px"><button class="btn small${x.eu?"":" alt"}" data-a="fg" data-id="${c.id}"${own?" disabled":""}>🔥 ${x.total}</button>${admin?`<button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button>`:""}</div></div>`}).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
+ renderGar();
 }
 const MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const selN=(id,ph,ops,v)=>`<select id="${id}"><option value="">${ph}</option>${ops.map(o=>`<option value="${o[0]}"${v===o[0]?" selected":""}>${o[1]}</option>`).join("")}</select>`;
@@ -163,10 +166,22 @@ async function salvarProduto(){
   EDIT=null;await loadLoja();$("msg4").textContent="Produto salvo!";
  }catch(err){$("msg4").textContent="Erro: "+err.message}
 }
+let VISAO="gar";
+function renderGar(){
+ const ch=[["gar","Garagem"],["sem","🏆 Semana"],["mes","Mês"],["tot","Geral"]].map(t=>`<button class="chip${VISAO===t[0]?" on":""}" data-a="vg" data-id="${t[0]}">${t[1]}</button>`).join("");
+ let corpo;
+ if(VISAO==="gar"){corpo=CARS.map(c=>{const x=fx(c.id),own=c.user_id===user.id;return `<div class="card car${chama(c.id)?" chama":""}" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${chama(c.id)?' <span class="selo">🔥 Em chamas</span>':""}${niver(c)?' <span class="selo">🎂 Aniversário hoje!</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0)}<div class="row" style="margin-top:8px"><button class="btn small${x.eu?"":" alt"}" data-a="fg" data-id="${c.id}"${own?" disabled":""}>🔥 ${x.total}</button>${admin?`<button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button>`:""}</div></div>`}).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';}
+ else{
+  const k={sem:"semana",mes:"mes",tot:"total"}[VISAO],tt={sem:"da semana",mes:"do mês",tot:"geral"}[VISAO];
+  const L=CARS.filter(c=>fx(c.id)[k]>0).sort((p,q)=>fx(q.id)[k]-fx(p.id)[k]).slice(0,10);
+  corpo=`<div class="card"><h2>Ranking ${tt}</h2>`+(L.map((c,i)=>{const x=fx(c.id);return `<div class="item" data-a="pf" data-id="${c.id}" style="cursor:pointer"><b>${["🥇","🥈","🥉"][i]||(i+1)+"º"} ${esc(c.nome)}</b><div class="muted">${esc(c.modelo)}</div><div class="muted">🔥 ${x.semana} semana · ${x.mes} mês · ${x.total} total</div></div>`}).join("")||'<p class="muted">Ninguém pontuou ainda. Acenda um 🔥 na Garagem!</p>')+"</div>";
+ }
+ $("gar").innerHTML=`<div class="chips">${ch}</div>`+corpo;
+}
 function perfil(id){
  const c=CARS.find(x=>x.id===id);if(!c)return;
  const x=fx(id),own=c.user_id===user.id,p=$("perfil");
- p.innerHTML=`<button class="lnk" data-a="pc">← Voltar</button><div class="card${chama(id)?" chama":""}">${c.foto_url?`<img class="pimg" style="aspect-ratio:auto;max-height:60vh" src="${esc(c.foto_url)}" alt="">`:""}<h2>${esc(c.nome)}${chama(id)?" 🔥":""}${niver(c)?" 🎂":""}</h2>${niver(c)?`<p class="msg">🎉 Hoje é aniversário de ${esc(c.nome)}! Dê os parabéns!</p>`:""}<div class="muted">${esc(c.modelo)}</div>${fichaHtml(c)}${selosHtml(CM[c.user_id]||0)}<p class="msg">🔥 ${x.total} no total · ${x.semana} nesta semana${chama(id)?" · Em chamas!":" · faltam "+(LIMIAR-x.semana)+" pra pegar fogo"}</p><button class="btn${x.eu?"":" alt"}" data-a="fg" data-id="${id}"${own?" disabled":""}>${x.eu?"🔥 Você acendeu":"🔥 Acender"}</button></div>`;
+ p.innerHTML=`<button class="lnk" data-a="pc">← Voltar</button><div class="card${chama(id)?" chama":""}">${c.foto_url?`<img class="pimg" style="aspect-ratio:auto;max-height:60vh" src="${esc(c.foto_url)}" alt="">`:""}<h2>${esc(c.nome)}${chama(id)?" 🔥":""}${niver(c)?" 🎂":""}</h2>${niver(c)?`<p class="msg">🎉 Hoje é aniversário de ${esc(c.nome)}! Dê os parabéns!</p>`:""}<div class="muted">${esc(c.modelo)}</div>${fichaHtml(c)}${selosHtml(CM[c.user_id]||0)}<p class="msg">🔥 ${x.semana} na semana · ${x.mes} no mês · ${x.total} no total${chama(id)?" · Em chamas!":" · faltam "+(LIMIAR-x.semana)+" pra pegar fogo"}</p><button class="btn${x.eu?"":" alt"}" data-a="fg" data-id="${id}"${own?" disabled":""}>${x.eu?"🔥 Você acendeu esta semana":"🔥 Acender (1 por semana)"}</button></div>`;
  p.style.display="block";p.scrollTop=0;
 }
 async function reagir(id){
@@ -254,6 +269,7 @@ document.addEventListener("click",async e=>{
  const a=b.dataset.a,id=b.dataset.id;
  if(a==="go")go(id);
  else if(a==="rs")await rsvp(id);
+ else if(a==="vg"){VISAO=id;renderGar()}
  else if(a==="pf")perfil(id);
  else if(a==="pc")$("perfil").style.display="none";
  else if(a==="fg")await reagir(id);
