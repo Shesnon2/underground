@@ -70,6 +70,13 @@ textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line)
 .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .chat{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:2px 10px;margin:6px 0;background:var(--bg)}
 .pfull{width:100%;height:auto;display:block;border-radius:10px;margin-bottom:8px}
+nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;gap:4px;padding:6px;background:var(--card);background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:999px;box-shadow:0 10px 30px #0008;z-index:40}
+nav button{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 4px;border-radius:999px;transition:flex .2s,background .2s}
+nav button b{font-size:22px;line-height:1}
+nav button i{display:none;font-style:normal;font-weight:600}
+nav button.on{flex:2.4;background:rgba(255,122,47,.2);background:color-mix(in srgb,var(--accent) 22%,transparent)}
+nav button.on i{display:inline}
+body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 </style>
 </head>
 <body>
@@ -87,11 +94,11 @@ textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line)
 <section id="mercado"><div id="mc"></div></section>
 <section id="conta"><div id="ct"></div></section>
 <nav>
-<button class="on" data-a="go" data-id="encontros"><b>📍</b>Encontros</button>
-<button data-a="go" data-id="garagem"><b>🚗</b>Garagem</button>
-<button data-a="go" data-id="loja"><b>🛍️</b>Loja</button>
-<button data-a="go" data-id="mercado"><b>🏷️</b>Mercado</button>
-<button data-a="go" data-id="conta"><b>👤</b>Conta</button>
+<button class="on" data-a="go" data-id="encontros"><b>📍</b><i>Encontros</i></button>
+<button data-a="go" data-id="garagem"><b>🚗</b><i>Garagem</i></button>
+<button data-a="go" data-id="loja"><b>🛍️</b><i>Loja</i></button>
+<button data-a="go" data-id="mercado"><b>🏷️</b><i>Mercado</i></button>
+<button data-a="go" data-id="conta"><b>👤</b><i>Conta</i></button>
 </nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -149,6 +156,8 @@ const hr=t=>new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",ho
 const MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const selN=(id,ph,ops,v)=>`<select id="${id}"><option value="">${ph}</option>${ops.map(o=>`<option value="${o[0]}"${v===o[0]?" selected":""}>${o[1]}</option>`).join("")}</select>`;
 const niver=c=>{const t=new Date();return c.nasc_dia===t.getDate()&&c.nasc_mes===t.getMonth()+1};
+let RECUP=false;
+const senhaCard=r=>`<div class="card"><h2>${r?"Defina sua nova senha":"Trocar senha"}</h2><input id="ns" type="password" placeholder="Nova senha (mínimo 6 caracteres)" autocomplete="new-password" autocapitalize="none"><button class="btn" data-a="nsenha">${r?"Salvar nova senha":"Trocar senha"}</button><div class="msg" id="msg6"></div></div>`;
 let ANS=[],CATF="Todos";
 async function loadMercado(){
  const el=$("mc");
@@ -235,10 +244,11 @@ async function reagir(id){
 }
 async function loadConta(){
  const el=$("ct");
- if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password"><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><div class="msg" id="msg"></div></div>';return}
+ if(RECUP){el.innerHTML=senhaCard(true);return}
+ if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password" autocapitalize="none" autocorrect="off"><label class="muted"><input type="checkbox" style="width:auto;margin:0 6px 0 0" data-a="vs">Mostrar senha</label><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><button class="lnk" data-a="rst">Esqueci minha senha</button><div class="msg" id="msg"></div></div>';return}
  const {data:c}=await SB.from("cars").select("*").eq("user_id",user.id).maybeSingle();
  const ck=await SB.from("checkins").select("event_id",{count:"exact",head:true}).eq("user_id",user.id);const tot=ck.count||0;
- let h=(c&&c.aprovado?cartao(c,tot):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo (ex: Citroën C4 VTR)" value="${esc(c&&c.modelo)}"><input id="ca" type="number" inputmode="numeric" placeholder="Ano" value="${esc(c&&c.ano)}"><input id="cmo" placeholder="Motor (ex: 1.6, 2.0)" value="${esc(c&&c.motor)}"><input id="cp" type="number" inputmode="numeric" placeholder="Potência em cv (opcional)" value="${esc(c&&c.potencia)}">${sel("cas",["Aspiração","Aspirado","Turbo","Supercharger"],c&&c.aspiracao)}${sel("ces",["Estado do carro","Original","Leve modificação","Preparado"],c&&c.estado)}${sel("cc",["Câmbio","Manual","Automático"],c&&c.cambio)}<input id="ci" placeholder="Instagram do carro (opcional)" value="${esc(c&&c.instagram)}"><div class="muted">Aniversário (opcional, só dia e mês). Os membros veem 🎂 no seu dia.</div><div class="row" style="gap:8px">${selN("cbd","Dia",Array.from({length:31},(_,i)=>[i+1,i+1]),c&&c.nasc_dia)}${selN("cbm","Mês",MESES.map((t,i)=>[i+1,t]),c&&c.nasc_mes)}</div><textarea id="co" maxlength="500" rows="4" placeholder="Observações: coletor 4 em 1, suspensão, escape...">${esc(c&&c.obs)}</textarea><div class="muted">Foto do carro</div><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div><button class="btn alt" data-a="out">Sair</button>`;
+ let h=(c&&c.aprovado?cartao(c,tot):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo (ex: Citroën C4 VTR)" value="${esc(c&&c.modelo)}"><input id="ca" type="number" inputmode="numeric" placeholder="Ano" value="${esc(c&&c.ano)}"><input id="cmo" placeholder="Motor (ex: 1.6, 2.0)" value="${esc(c&&c.motor)}"><input id="cp" type="number" inputmode="numeric" placeholder="Potência em cv (opcional)" value="${esc(c&&c.potencia)}">${sel("cas",["Aspiração","Aspirado","Turbo","Supercharger"],c&&c.aspiracao)}${sel("ces",["Estado do carro","Original","Leve modificação","Preparado"],c&&c.estado)}${sel("cc",["Câmbio","Manual","Automático"],c&&c.cambio)}<input id="ci" placeholder="Instagram do carro (opcional)" value="${esc(c&&c.instagram)}"><div class="muted">Aniversário (opcional, só dia e mês). Os membros veem 🎂 no seu dia.</div><div class="row" style="gap:8px">${selN("cbd","Dia",Array.from({length:31},(_,i)=>[i+1,i+1]),c&&c.nasc_dia)}${selN("cbm","Mês",MESES.map((t,i)=>[i+1,t]),c&&c.nasc_mes)}</div><textarea id="co" maxlength="500" rows="4" placeholder="Observações: coletor 4 em 1, suspensão, escape...">${esc(c&&c.obs)}</textarea><div class="muted">Foto do carro</div><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div>${senhaCard(false)}<button class="btn alt" data-a="out">Sair</button>`;
  if(admin){
   const {data:p}=await SB.from("cars").select("*").eq("aprovado",false);
   h+=`<div class="card" style="margin-top:12px"><h2>Admin: novo encontro</h2><input id="et" placeholder="Título (ex: Encontro Underground)"><input id="ed" type="date"><input id="eh" placeholder="Horário (ex: 19h)"><input id="el" placeholder="Local"><div class="muted">Foto do encontro (opcional)</div><input id="ef" type="file" accept="image/*"><button class="btn" data-a="ev">Publicar encontro</button><div class="msg" id="msg2"></div></div><div class="card"><h2>Admin: aprovar carros</h2>`+((p||[]).map(x=>`<div class="item">${x.foto_url?`<img class="pimg" src="${esc(x.foto_url)}" alt="">`:""}<b>${esc(x.nome)}</b><div class="muted">${esc(x.modelo)}</div><button class="lnk" data-a="ok" data-id="${x.id}">Aprovar</button> <button class="lnk" data-a="rm" data-id="${x.id}">Remover</button></div>`).join("")||'<p class="muted">Nenhum carro pendente.</p>')+"</div>";
@@ -314,6 +324,9 @@ document.addEventListener("click",async e=>{
  if(a==="go")go(id);
  else if(a==="rs")await rsvp(id);
  else if(a==="vg"){VISAO=id;renderGar()}
+ else if(a==="vs"){$("pw").type=b.checked?"text":"password"}
+ else if(a==="rst"){const e=$("em").value.trim();if(!e){msg("Digite seu e-mail acima e toque de novo em Esqueci minha senha.");return}const r=await SB.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname});msg(r.error?"Erro: "+r.error.message:"Se esse e-mail tiver conta, enviamos um link para criar uma nova senha. Confira também o spam.")}
+ else if(a==="nsenha"){const p=$("ns").value,m6=t=>{$("msg6").textContent=t};if(p.length<6){m6("Use 6 ou mais caracteres.");return}const r=await SB.auth.updateUser({password:p});if(r.error){m6("Erro: "+r.error.message);return}RECUP=false;await loadConta();const mm=$("msg6");if(mm)mm.textContent="Senha alterada!"}
  else if(a==="mc"){CATF=id;loadMercado()}
  else if(a==="mnovo")formAnuncio();
  else if(a==="mpub")publicarAnuncio();
@@ -341,7 +354,7 @@ document.addEventListener("click",async e=>{
  else if(a==="rm"){await SB.from("cars").delete().eq("id",id);loadConta()}
  else if(a==="del"&&confirm("Excluir este encontro?")){await SB.from("events").delete().eq("id",id);loadEv()}
 });
-SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;loadEv();loadCars();loadConta();loadLoja();loadMercado();verifica()},0)});
+SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;if(_e==="PASSWORD_RECOVERY"){RECUP=true;setTimeout(()=>go("conta"),0)}if(_e==="SIGNED_OUT")RECUP=false;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;loadEv();loadCars();loadConta();loadLoja();loadMercado();verifica()},0)});
 addEventListener("hashchange",verifica);
 addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id&&e.target.id.indexOf("rc-")===0){const b=document.querySelector('[data-a="rc"][data-id="'+e.target.id.slice(3)+'"]');if(b)b.click()}});
 setInterval(()=>{const a=document.activeElement;if(user&&!document.hidden&&$("encontros").classList.contains("on")&&!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA")))loadEv()},15000);
