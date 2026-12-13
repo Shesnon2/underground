@@ -100,11 +100,14 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 <button data-a="go" data-id="mercado"><b>🏷️</b><i>Mercado</i></button>
 <button data-a="go" data-id="conta"><b>👤</b><i>Conta</i></button>
 </nav>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 const SB=supabase.createClient("https://orijjgjlaphstxpfhujz.supabase.co","sb_publishable_eyARqLun3tIe1MOpaRanRg_moYzPa1Q");
 const WA="5532984780704";
+const TURNSTILE="0x4AAAAAAGs4rgHv1ADNnQVO";
+let CTOKEN=null,CAPW=null;
 let user=null,admin=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -245,7 +248,7 @@ async function reagir(id){
 async function loadConta(){
  const el=$("ct");
  if(RECUP){el.innerHTML=senhaCard(true);return}
- if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password" autocapitalize="none" autocorrect="off"><label class="muted"><input type="checkbox" style="width:auto;margin:0 6px 0 0" data-a="vs">Mostrar senha</label><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><button class="lnk" data-a="rst">Esqueci minha senha</button><div class="msg" id="msg"></div></div>';return}
+ if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password" autocapitalize="none" autocorrect="off"><label class="muted"><input type="checkbox" style="width:auto;margin:0 6px 0 0" data-a="vs">Mostrar senha</label><div id="cap" style="margin:8px 0"></div><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><button class="lnk" data-a="rst">Esqueci minha senha</button><div class="msg" id="msg"></div></div>';renderCaptcha();return}
  const {data:c}=await SB.from("cars").select("*").eq("user_id",user.id).maybeSingle();
  const ck=await SB.from("checkins").select("event_id",{count:"exact",head:true}).eq("user_id",user.id);const tot=ck.count||0;
  let h=(c&&c.aprovado?cartao(c,tot):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo (ex: Citroën C4 VTR)" value="${esc(c&&c.modelo)}"><input id="ca" type="number" inputmode="numeric" placeholder="Ano" value="${esc(c&&c.ano)}"><input id="cmo" placeholder="Motor (ex: 1.6, 2.0)" value="${esc(c&&c.motor)}"><input id="cp" type="number" inputmode="numeric" placeholder="Potência em cv (opcional)" value="${esc(c&&c.potencia)}">${sel("cas",["Aspiração","Aspirado","Turbo","Supercharger"],c&&c.aspiracao)}${sel("ces",["Estado do carro","Original","Leve modificação","Preparado"],c&&c.estado)}${sel("cc",["Câmbio","Manual","Automático"],c&&c.cambio)}<input id="ci" placeholder="Instagram do carro (opcional)" value="${esc(c&&c.instagram)}"><div class="muted">Aniversário (opcional, só dia e mês). Os membros veem 🎂 no seu dia.</div><div class="row" style="gap:8px">${selN("cbd","Dia",Array.from({length:31},(_,i)=>[i+1,i+1]),c&&c.nasc_dia)}${selN("cbm","Mês",MESES.map((t,i)=>[i+1,t]),c&&c.nasc_mes)}</div><textarea id="co" maxlength="500" rows="4" placeholder="Observações: coletor 4 em 1, suspensão, escape...">${esc(c&&c.obs)}</textarea><div class="muted">Foto do carro</div><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div>${senhaCard(false)}<button class="btn alt" data-a="out">Sair</button>`;
@@ -282,11 +285,21 @@ async function verifica(){
  scrollTo(0,0);
 }
 function redim(f){return new Promise(ok=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height));const c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);c.toBlob(ok,"image/jpeg",.8)};i.src=URL.createObjectURL(f)})}
+function renderCaptcha(n){
+ n=n||0;if(!TURNSTILE||n>40)return;
+ if(!window.turnstile||!$("cap")){setTimeout(()=>renderCaptcha(n+1),300);return}
+ CTOKEN=null;
+ CAPW=turnstile.render("#cap",{sitekey:TURNSTILE,callback:t=>{CTOKEN=t},"expired-callback":()=>{CTOKEN=null},"error-callback":()=>{CTOKEN=null}});
+}
+function resetCaptcha(){CTOKEN=null;if(CAPW!==null&&window.turnstile){try{turnstile.reset(CAPW)}catch(e){}}}
 async function auth(novo){
  const email=$("em").value.trim(),password=$("pw").value;
  if(!email||password.length<6){msg("Informe e-mail e senha com 6 ou mais caracteres.");return}
- const {data,error}=novo?await SB.auth.signUp({email,password}):await SB.auth.signInWithPassword({email,password});
- if(error)msg(/Invalid login/.test(error.message)?"E-mail ou senha incorretos.":"Erro: "+error.message);
+ if(TURNSTILE&&!CTOKEN){msg("Aguarde a verificação de segurança terminar e tente de novo.");return}
+ const o={captchaToken:CTOKEN||undefined};
+ const {data,error}=novo?await SB.auth.signUp({email,password,options:o}):await SB.auth.signInWithPassword({email,password,options:o});
+ resetCaptcha();
+ if(error)msg(/captcha/i.test(error.message)?"Falha na verificação de segurança. Tente de novo.":/Invalid login/.test(error.message)?"E-mail ou senha incorretos.":"Erro: "+error.message);
  else if(novo&&!data.session)msg("Conta criada. Confirme pelo link enviado ao seu e-mail.");
 }
 async function salvar(){
@@ -325,7 +338,7 @@ document.addEventListener("click",async e=>{
  else if(a==="rs")await rsvp(id);
  else if(a==="vg"){VISAO=id;renderGar()}
  else if(a==="vs"){$("pw").type=b.checked?"text":"password"}
- else if(a==="rst"){const e=$("em").value.trim();if(!e){msg("Digite seu e-mail acima e toque de novo em Esqueci minha senha.");return}const r=await SB.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname});msg(r.error?"Erro: "+r.error.message:"Se esse e-mail tiver conta, enviamos um link para criar uma nova senha. Confira também o spam.")}
+ else if(a==="rst"){const e=$("em").value.trim();if(!e){msg("Digite seu e-mail acima e toque de novo em Esqueci minha senha.");return}if(TURNSTILE&&!CTOKEN){msg("Aguarde a verificação de segurança terminar e tente de novo.");return}const r=await SB.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname,captchaToken:CTOKEN||undefined});resetCaptcha();msg(r.error?"Erro: "+r.error.message:"Se esse e-mail tiver conta, enviamos um link para criar uma nova senha. Confira também o spam.")}
  else if(a==="nsenha"){const p=$("ns").value,m6=t=>{$("msg6").textContent=t};if(p.length<6){m6("Use 6 ou mais caracteres.");return}const r=await SB.auth.updateUser({password:p});if(r.error){m6("Erro: "+r.error.message);return}RECUP=false;await loadConta();const mm=$("msg6");if(mm)mm.textContent="Senha alterada!"}
  else if(a==="mc"){CATF=id;loadMercado()}
  else if(a==="mnovo")formAnuncio();
