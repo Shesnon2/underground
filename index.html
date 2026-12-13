@@ -85,19 +85,19 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 
 <div id="perfil"></div>
 <div id="ver"></div>
-<section id="encontros" class="on">
+<section id="feed" class="on"><div id="fd"></div></section>
+<section id="encontros">
 <div id="niver"></div>
 <div id="ev"></div>
 </section>
 <section id="garagem"><div id="gar"></div></section>
-<section id="loja"><div id="lj"></div></section>
-<section id="mercado"><div id="mc"></div></section>
+<section id="loja"><div class="chips"><button class="chip on" data-a="lv" data-id="lj">Loja oficial</button><button class="chip" data-a="lv" data-id="mc">Mercado dos membros</button></div><div id="lj"></div><div id="mc" style="display:none"></div></section>
 <section id="conta"><div id="ct"></div></section>
 <nav>
-<button class="on" data-a="go" data-id="encontros"><b>📍</b><i>Encontros</i></button>
+<button data-a="go" data-id="encontros"><b>📍</b><i>Encontros</i></button>
 <button data-a="go" data-id="garagem"><b>🚗</b><i>Garagem</i></button>
-<button data-a="go" data-id="loja"><b>🛍️</b><i>Loja</i></button>
-<button data-a="go" data-id="mercado"><b>🏷️</b><i>Mercado</i></button>
+<button class="on" data-a="go" data-id="feed"><b>📸</b><i>Feed</i></button>
+<button data-a="go" data-id="loja"><b>🛍️</b><i>Loja UG</i></button>
 <button data-a="go" data-id="conta"><b>👤</b><i>Conta</i></button>
 </nav>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
@@ -115,10 +115,8 @@ const wa=t=>"https://wa.me/"+WA+"?text="+encodeURIComponent(t);
 const msg=t=>{const m=$("msg");if(m)m.textContent=t};
 const fmt=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"});
 function go(t){document.querySelectorAll("nav button,section").forEach(x=>x.classList.remove("on"));document.querySelector('nav [data-id="'+t+'"]').classList.add("on");$(t).classList.add("on");scrollTo(0,0)}
-let CARS=[],CM={},RX={};
-const LIMIAR=5,ABERTOS=new Set();
-const fx=id=>RX[id]||{total:0,semana:0,mes:0,eu:false};
-const chama=id=>fx(id).semana>=LIMIAR;
+let CARS=[],CM={};
+const ABERTOS=new Set();
 async function loadEv(){
  const {data,error}=await SB.from("events").select("*").order("data");
  if(error){$("ev").innerHTML='<div class="card muted">Não foi possível carregar os encontros.</div>';return}
@@ -148,10 +146,9 @@ async function loadCars(){
  if(!user){$("niver").innerHTML="";$("gar").innerHTML='<div class="card"><h2>Garagem da galera</h2><p class="muted">Entre na sua conta para ver os carros dos membros.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
  const {data,error}=await SB.from("cars").select("*").eq("aprovado",true).order("created_at",{ascending:false});
  if(error){$("gar").innerHTML='<div class="card muted">Não foi possível carregar a garagem.</div>';return}
- const [a,b]=await Promise.all([SB.rpc("contagem_presencas"),SB.rpc("contagem_reacoes")]);
+ const a=await SB.rpc("contagem_presencas");
  CM={};(a.data||[]).forEach(r=>CM[r.user_id]=Number(r.total));
- RX={};(b.data||[]).forEach(r=>RX[r.car_id]={total:Number(r.n_total),semana:Number(r.n_semana),mes:Number(r.n_mes),eu:r.eu});
- CARS=data.slice().sort((p,q)=>fx(q.id).semana-fx(p.id).semana);
+ CARS=data;
  const bs=CARS.filter(niver);$("niver").innerHTML=bs.length?`<div class="card chama" style="text-align:center">🎂 Hoje é aniversário de <b>${bs.map(c=>esc(c.nome)).join(", ")}</b>! Parabéns! 🎉</div>`:"";
  renderGar();
 }
@@ -162,6 +159,7 @@ const niver=c=>{const t=new Date();return c.nasc_dia===t.getDate()&&c.nasc_mes==
 let RECUP=false;
 const senhaCard=r=>`<div class="card"><h2>${r?"Defina sua nova senha":"Trocar senha"}</h2><input id="ns" type="password" placeholder="Nova senha (mínimo 6 caracteres)" autocomplete="new-password" autocapitalize="none"><button class="btn" data-a="nsenha">${r?"Salvar nova senha":"Trocar senha"}</button><div class="msg" id="msg6"></div></div>`;
 let ANS=[],CATF="Todos";
+function lojaVis(id){document.querySelectorAll("#loja > .chips .chip").forEach(c=>c.classList.toggle("on",c.dataset.id===id));$("lj").style.display=id==="lj"?"":"none";$("mc").style.display=id==="mc"?"":"none"}
 async function loadMercado(){
  const el=$("mc");
  if(!user){el.innerHTML='<div class="card"><h2>Mercado UG</h2><p class="muted">Entre na sua conta para ver e criar anúncios.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
@@ -173,7 +171,7 @@ async function loadMercado(){
  const cats=["Todos","Carro","Peças","Acessórios","Outros"],L=data.filter(a=>CATF==="Todos"||a.categoria===CATF);
  const card=a=>{const fs=[a.foto1,a.foto2,a.foto3].filter(Boolean),dono=a.user_id===user.id;return `<div class="card" id="an-${a.id}">${fs.length?`<div class="gal">${fs.map(u=>`<img src="${esc(u)}" loading="lazy" alt="">`).join("")}</div>`:""}<span class="selo">${esc(a.categoria)}</span>${a.vendido?' <span class="selo">VENDIDO</span>':""}<h2 style="margin-top:8px">${esc(a.titulo)}</h2>${a.preco?`<div class="price">${esc(a.preco)}</div>`:""}${a.descricao?`<p class="muted" style="white-space:pre-wrap">${esc(a.descricao)}</p>`:""}<div class="muted">Vendedor: ${esc(a.nome)}</div>${a.vendido?"":`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${esc(a.whatsapp)}?text=${encodeURIComponent("Olá! Vi seu anúncio no app da Underground JF: "+a.titulo)}">Chamar no WhatsApp</a>`}<button class="btn alt" data-a="mshare" data-id="${a.id}">Compartilhar</button>${dono||admin?`<div><button class="lnk" data-a="mv" data-id="${a.id}">${a.vendido?"Reativar":"Marcar como vendido"}</button> <button class="lnk" data-a="mx" data-id="${a.id}">Excluir</button></div>`:""}</div>`};
  el.innerHTML=`<div class="chips">${cats.map(c=>`<button class="chip${CATF===c?" on":""}" data-a="mc" data-id="${c}">${c}</button>`).join("")}</div><button class="btn" data-a="mnovo">+ Anunciar</button><div id="mform"></div>`+(L.map(card).join("")||'<div class="card muted" style="margin-top:12px">Nenhum anúncio ainda. Seja o primeiro!</div>')+'<p class="muted" style="font-size:12px">A Underground JF não intermedeia pagamentos. Negociação por conta e risco de quem compra e vende. Não anuncie itens ilegais ou de origem duvidosa.</p>';
- const m=location.hash.match(/^#m=([0-9a-f-]{36})$/);if(m){go("mercado");const t=document.getElementById("an-"+m[1]);if(t)t.scrollIntoView()}
+ const m=location.hash.match(/^#m=([0-9a-f-]{36})$/);if(m){go("loja");lojaVis("mc");const t=document.getElementById("an-"+m[1]);if(t)t.scrollIntoView()}
 }
 function formAnuncio(){
  $("mform").innerHTML='<div class="card" style="margin-top:12px"><h2>Novo anúncio</h2><input id="at" maxlength="100" placeholder="Título (ex: Turbina GT2860)"><select id="ac"><option>Carro</option><option>Peças</option><option>Acessórios</option><option>Outros</option></select><input id="ap" placeholder="Preço (ex: R$ 2.500)"><textarea id="ad" maxlength="800" rows="4" placeholder="Descrição, estado, ano, quilometragem..."></textarea><input id="aw" type="tel" inputmode="numeric" placeholder="Seu WhatsApp com DDD (ex: 32 99999-9999)"><div class="muted">Até 3 fotos</div><input id="a1" type="file" accept="image/*"><input id="a2" type="file" accept="image/*"><input id="a3" type="file" accept="image/*"><button class="btn" data-a="mpub">Publicar anúncio</button><div class="msg" id="msg5"></div></div>';
@@ -199,6 +197,53 @@ async function compartilhar(id){
  try{if(navigator.share){await navigator.share({title:a.titulo,text:"Olha esse anúncio no app da Underground JF: "+a.titulo,url});return}}catch(e){return}
  try{await navigator.clipboard.writeText(url);alert("Link copiado! Quem abrir precisa ser membro aprovado para ver.")}catch(e){prompt("Copie o link:",url)}
 }
+let POSTS=[],VOT={},FEEDV="feed";
+const semanaAtual=()=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toLocaleDateString("sv-SE")};
+async function loadFeed(){
+ const el=$("fd");
+ if(!user){el.innerHTML='<div class="card"><h2>Feed da semana</h2><p class="muted">Entre na sua conta para ver e postar.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
+ const {data:me}=await SB.from("cars").select("nome,modelo,aprovado").eq("user_id",user.id).maybeSingle();
+ if(!me||!me.aprovado){el.innerHTML='<div class="card"><h2>Feed da semana</h2><p class="muted">O Feed é só para membros aprovados. Cadastre seu carro na aba Conta e aguarde a aprovação.</p></div>';return}
+ const [a,b]=await Promise.all([SB.from("posts").select("*").eq("semana",semanaAtual()).order("created_at",{ascending:false}),SB.rpc("contagem_votos")]);
+ if(a.error){el.innerHTML='<div class="card muted">Não foi possível carregar o feed.</div>';return}
+ POSTS=a.data;VOT={};(b.data||[]).forEach(r=>VOT[r.post_id]={n:Number(r.n_votos),eu:r.eu});
+ const v=id=>VOT[id]||{n:0,eu:false},meu=POSTS.find(p=>p.user_id===user.id);
+ const chips=[["feed","Feed"],["rank","Ranking"]].map(t=>`<button class="chip${FEEDV===t[0]?" on":""}" data-a="fv" data-id="${t[0]}">${t[1]}</button>`).join("");
+ let corpo;
+ if(FEEDV==="feed"){
+  const caixa=meu?'<div class="card muted">✅ Você já postou nesta semana. Volte na próxima segunda!</div>':'<div class="card"><h2>Sua foto da semana</h2><input id="fl" maxlength="140" placeholder="Legenda (opcional)"><input id="ff" type="file" accept="image/*"><button class="btn" data-a="fpub">Publicar</button><div class="msg" id="msg7"></div></div>';
+  corpo=caixa+(POSTS.map(p=>`<div class="card"><img class="pfull" src="${esc(p.foto_url)}" loading="lazy" alt=""><b>${esc(p.nome)}</b> <span class="muted">${esc(p.modelo)}</span>${p.legenda?`<p style="margin:6px 0">${esc(p.legenda)}</p>`:""}<div class="row" style="margin-top:8px"><button class="btn small${v(p.id).eu?"":" alt"}" data-a="fvt" data-id="${p.id}"${p.user_id===user.id?" disabled":""}>🔥 ${v(p.id).n}</button>${(p.user_id===user.id||admin)?`<button class="lnk" data-a="fdel" data-id="${p.id}">Apagar</button>`:""}</div></div>`).join("")||'<div class="card muted">Nenhuma foto ainda nesta semana. Seja o primeiro!</div>');
+ }else{
+  const L=POSTS.slice().sort((p,q)=>v(q.id).n-v(p.id).n||(p.created_at<q.created_at?-1:1));
+  corpo='<div class="card"><h2>Ranking da semana</h2>'+(L.map((p,i)=>`<div class="item"><b>${["🥇","🥈","🥉"][i]||(i+1)+"º"} ${esc(p.nome)}${p.user_id===user.id?" (você)":""}</b> <span class="muted">${esc(p.modelo)}</span><div class="muted">🔥 ${v(p.id).n} voto${v(p.id).n===1?"":"s"}</div></div>`).join("")||'<p class="muted">Ainda não há fotos nesta semana.</p>')+'<p class="muted" style="font-size:12px">A semana fecha na segunda-feira, à meia-noite.</p></div>';
+ }
+ el.innerHTML=`<div class="chips">${chips}</div>`+corpo;
+}
+async function publicarFoto(){
+ const f=$("ff").files[0];if(!f){$("msg7").textContent="Escolha uma foto.";return}
+ const {data:me}=await SB.from("cars").select("nome,modelo").eq("user_id",user.id).maybeSingle();
+ $("msg7").textContent="Publicando...";
+ const caminho=user.id+"/feed-"+Date.now()+".jpg";
+ const up=await SB.storage.from("fotos").upload(caminho,await redim(f),{contentType:"image/jpeg"});
+ if(up.error){$("msg7").textContent="Erro na foto: "+up.error.message;return}
+ const foto_url=SB.storage.from("fotos").getPublicUrl(caminho).data.publicUrl;
+ const r=await SB.from("posts").insert({nome:me.nome,modelo:me.modelo,foto_url,caminho,legenda:$("fl").value.trim()||null});
+ if(r.error){await SB.storage.from("fotos").remove([caminho]);$("msg7").textContent=r.error.code==="23505"?"Você já postou nesta semana.":"Erro: "+r.error.message;return}
+ loadFeed();
+}
+async function votar(id){
+ const x=VOT[id];
+ const r=x&&x.eu?await SB.from("votos").delete().eq("post_id",id).eq("user_id",user.id):await SB.from("votos").insert({post_id:id});
+ if(r.error)alert("Erro: "+r.error.message);
+ loadFeed();
+}
+async function apagarPost(id){
+ const p=POSTS.find(x=>x.id===id);
+ const r=await SB.from("posts").delete().eq("id",id);
+ if(r.error){alert("Erro: "+r.error.message);return}
+ if(p&&p.caminho)await SB.storage.from("fotos").remove([p.caminho]);
+ loadFeed();
+}
 let PROD=[],EDIT=null;
 async function loadLoja(){
  const {data,error}=await SB.from("produtos").select("*").order("created_at",{ascending:false});
@@ -207,7 +252,7 @@ async function loadLoja(){
  const item=p=>{const fs=[p.foto1,p.foto2].filter(Boolean);return `<div class="item">${fs.length?`<div class="gal">${fs.map(u=>`<img src="${esc(u)}" loading="lazy" alt="">`).join("")}</div>`:""}<b>${esc(p.nome)}</b>${p.ativo?"":' <span class="selo">oculto</span>'}<div class="price">${esc(p.preco)}</div>${p.descricao?`<p class="muted" style="white-space:pre-wrap;margin:4px 0">${esc(p.descricao)}</p>`:""}<a class="btn small" style="display:inline-block;margin-top:6px" target="_blank" rel="noopener" href="${wa("Olá! Quero pedir: "+p.nome+(p.preco?" ("+p.preco+")":""))}">Pedir pelo WhatsApp</a>${admin?`<div><button class="lnk" data-a="pe" data-id="${p.id}">Editar</button> <button class="lnk" data-a="pv" data-id="${p.id}">${p.ativo?"Ocultar":"Mostrar"}</button> <button class="lnk" data-a="px" data-id="${p.id}">Excluir</button></div>`:""}</div>`};
  const e=(EDIT&&PROD.find(x=>x.id===EDIT))||null;
  const form=admin?`<div class="card"><h2>Admin: ${e?"editar produto":"novo produto"}</h2><input id="pn" placeholder="Nome do produto" value="${esc(e&&e.nome)}"><input id="pp" placeholder="Preço (ex: R$ 59,90)" value="${esc(e&&e.preco)}"><textarea id="pd" maxlength="500" rows="3" placeholder="Descrição (tamanhos, cores...)">${esc(e&&e.descricao)}</textarea><div class="muted">Foto 1${e?" (deixe vazio pra manter a atual)":""}</div><input id="pf1" type="file" accept="image/*"><div class="muted">Foto 2 (opcional)</div><input id="pf2" type="file" accept="image/*"><button class="btn" data-a="ps">${e?"Salvar alterações":"Publicar produto"}</button>${e?'<button class="btn alt" data-a="pcn">Cancelar edição</button>':""}<div class="msg" id="msg4"></div></div>`:"";
- $("lj").innerHTML=`<div class="card"><h2>Loja Underground</h2>${data.map(item).join("")||'<p class="muted">Novos produtos em breve.</p>'}</div>`+form;
+ $("lj").innerHTML=`<div class="card"><h2>Loja UG</h2>${data.map(item).join("")||'<p class="muted">Novos produtos em breve.</p>'}</div>`+form;
 }
 async function salvarProduto(){
  const nome=$("pn").value.trim();if(!nome){$("msg4").textContent="Informe o nome.";return}
@@ -222,28 +267,14 @@ async function salvarProduto(){
   EDIT=null;await loadLoja();$("msg4").textContent="Produto salvo!";
  }catch(err){$("msg4").textContent="Erro: "+err.message}
 }
-let VISAO="gar";
 function renderGar(){
- const ch=[["gar","Garagem"],["sem","🏆 Semana"],["mes","Mês"],["tot","Geral"]].map(t=>`<button class="chip${VISAO===t[0]?" on":""}" data-a="vg" data-id="${t[0]}">${t[1]}</button>`).join("");
- let corpo;
- if(VISAO==="gar"){corpo=CARS.map(c=>{const x=fx(c.id),own=c.user_id===user.id;return `<div class="card car${chama(c.id)?" chama":""}" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${chama(c.id)?' <span class="selo">🔥 Em chamas</span>':""}${niver(c)?' <span class="selo">🎂 Aniversário hoje!</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0)}<div class="row" style="margin-top:8px"><button class="btn small${x.eu?"":" alt"}" data-a="fg" data-id="${c.id}"${own?" disabled":""}>🔥 ${x.total}</button>${admin?`<button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button>`:""}</div></div>`}).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';}
- else{
-  const k={sem:"semana",mes:"mes",tot:"total"}[VISAO],tt={sem:"da semana",mes:"do mês",tot:"geral"}[VISAO];
-  const L=CARS.filter(c=>fx(c.id)[k]>0).sort((p,q)=>fx(q.id)[k]-fx(p.id)[k]).slice(0,10);
-  corpo=`<div class="card"><h2>Ranking ${tt}</h2>`+(L.map((c,i)=>{const x=fx(c.id);return `<div class="item" data-a="pf" data-id="${c.id}" style="cursor:pointer"><b>${["🥇","🥈","🥉"][i]||(i+1)+"º"} ${esc(c.nome)}</b><div class="muted">${esc(c.modelo)}</div><div class="muted">🔥 ${x.semana} semana · ${x.mes} mês · ${x.total} total</div></div>`}).join("")||'<p class="muted">Ninguém pontuou ainda. Acenda um 🔥 na Garagem!</p>')+"</div>";
- }
- $("gar").innerHTML=`<div class="chips">${ch}</div>`+corpo;
+ $("gar").innerHTML=CARS.map(c=>`<div class="card car" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${niver(c)?' <span class="selo">🎂 Aniversário hoje!</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0)}${admin?`<div><button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button></div>`:""}</div>`).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
 }
 function perfil(id){
  const c=CARS.find(x=>x.id===id);if(!c)return;
- const x=fx(id),own=c.user_id===user.id,p=$("perfil");
- p.innerHTML=`<button class="lnk" data-a="pc">← Voltar</button><div class="card${chama(id)?" chama":""}">${c.foto_url?`<img class="pimg" style="aspect-ratio:auto;max-height:60vh" src="${esc(c.foto_url)}" alt="">`:""}<h2>${esc(c.nome)}${chama(id)?" 🔥":""}${niver(c)?" 🎂":""}</h2>${niver(c)?`<p class="msg">🎉 Hoje é aniversário de ${esc(c.nome)}! Dê os parabéns!</p>`:""}<div class="muted">${esc(c.modelo)}</div>${fichaHtml(c)}${selosHtml(CM[c.user_id]||0)}<p class="msg">🔥 ${x.semana} na semana · ${x.mes} no mês · ${x.total} no total${chama(id)?" · Em chamas!":" · faltam "+(LIMIAR-x.semana)+" pra pegar fogo"}</p><button class="btn${x.eu?"":" alt"}" data-a="fg" data-id="${id}"${own?" disabled":""}>${x.eu?"🔥 Você acendeu esta semana":"🔥 Acender (1 por semana)"}</button></div>`;
+ const p=$("perfil");
+ p.innerHTML=`<button class="lnk" data-a="pc">← Voltar</button><div class="card">${c.foto_url?`<img class="pimg" style="aspect-ratio:auto;max-height:60vh" src="${esc(c.foto_url)}" alt="">`:""}<h2>${esc(c.nome)}${niver(c)?" 🎂":""}</h2>${niver(c)?`<p class="msg">🎉 Hoje é aniversário de ${esc(c.nome)}! Dê os parabéns!</p>`:""}<div class="muted">${esc(c.modelo)}</div>${fichaHtml(c)}${selosHtml(CM[c.user_id]||0)}</div>`;
  p.style.display="block";p.scrollTop=0;
-}
-async function reagir(id){
- const r=fx(id).eu?await SB.from("reacoes").delete().eq("car_id",id).eq("user_id",user.id):await SB.from("reacoes").insert({car_id:id});
- if(r.error)alert("Erro: "+r.error.message);
- await loadCars();if($("perfil").style.display==="block")perfil(id);
 }
 async function loadConta(){
  const el=$("ct");
@@ -258,7 +289,7 @@ async function loadConta(){
  }
  el.innerHTML=h;
 }
-const SELOS=[[3,"🔥","Frequente"],[5,"⭐","Veterano"],[10,"🏆","Lenda"]];
+const SELOS=[[3,"⚡","Frequente"],[5,"⭐","Veterano"],[10,"🏆","Lenda"]];
 function selosHtml(n){return '<div>'+'<span class="selo">🏁 '+n+' encontro'+(n===1?'':'s')+'</span>'+SELOS.filter(s=>n>=s[0]).map(s=>'<span class="selo">'+s[1]+' '+s[2]+'</span>').join("")+'</div>'}
 const sel=(id,ops,v)=>`<select id="${id}"><option value="">${ops[0]}</option>${ops.slice(1).map(o=>`<option${o===v?" selected":""}>${o}</option>`).join("")}</select>`;
 function resumo(c){return [((c.motor||"")+(c.aspiracao?" "+c.aspiracao:"")).trim(),c.potencia?c.potencia+" cv":"",c.estado||"",c.ano||""].filter(Boolean).join(" · ")}
@@ -336,7 +367,11 @@ document.addEventListener("click",async e=>{
  const a=b.dataset.a,id=b.dataset.id;
  if(a==="go")go(id);
  else if(a==="rs")await rsvp(id);
- else if(a==="vg"){VISAO=id;renderGar()}
+ else if(a==="lv")lojaVis(id);
+ else if(a==="fv"){FEEDV=id;loadFeed()}
+ else if(a==="fpub")publicarFoto();
+ else if(a==="fvt")votar(id);
+ else if(a==="fdel"&&confirm("Apagar esta postagem?"))apagarPost(id);
  else if(a==="vs"){$("pw").type=b.checked?"text":"password"}
  else if(a==="rst"){const e=$("em").value.trim();if(!e){msg("Digite seu e-mail acima e toque de novo em Esqueci minha senha.");return}if(TURNSTILE&&!CTOKEN){msg("Aguarde a verificação de segurança terminar e tente de novo.");return}const r=await SB.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname,captchaToken:CTOKEN||undefined});resetCaptcha();msg(r.error?"Erro: "+r.error.message:"Se esse e-mail tiver conta, enviamos um link para criar uma nova senha. Confira também o spam.")}
  else if(a==="nsenha"){const p=$("ns").value,m6=t=>{$("msg6").textContent=t};if(p.length<6){m6("Use 6 ou mais caracteres.");return}const r=await SB.auth.updateUser({password:p});if(r.error){m6("Erro: "+r.error.message);return}RECUP=false;await loadConta();const mm=$("msg6");if(mm)mm.textContent="Senha alterada!"}
@@ -348,7 +383,6 @@ document.addEventListener("click",async e=>{
  else if(a==="mx"&&confirm("Excluir este anúncio?")){await SB.from("anuncios").delete().eq("id",id);loadMercado()}
  else if(a==="pf")perfil(id);
  else if(a==="pc")$("perfil").style.display="none";
- else if(a==="fg")await reagir(id);
  else if(a==="rc"){const t=$("rc-"+id).value.trim();if(!t)return;const {data:c}=await SB.from("cars").select("nome").eq("user_id",user.id).maybeSingle();if(!c){alert("Cadastre seu carro na aba Conta antes de comentar.");go("conta");return}const r=await SB.from("recados").insert({event_id:id,user_id:user.id,nome:c.nome,texto:t});if(r.error)alert("Erro: "+r.error.message);loadEv()}
  else if(a==="rd"&&confirm("Apagar este recado?")){await SB.from("recados").delete().eq("id",id);loadEv()}
  else if(a==="ps")salvarProduto();
@@ -367,7 +401,7 @@ document.addEventListener("click",async e=>{
  else if(a==="rm"){await SB.from("cars").delete().eq("id",id);loadConta()}
  else if(a==="del"&&confirm("Excluir este encontro?")){await SB.from("events").delete().eq("id",id);loadEv()}
 });
-SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;if(_e==="PASSWORD_RECOVERY"){RECUP=true;setTimeout(()=>go("conta"),0)}if(_e==="SIGNED_OUT")RECUP=false;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;loadEv();loadCars();loadConta();loadLoja();loadMercado();verifica()},0)});
+SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;if(_e==="PASSWORD_RECOVERY"){RECUP=true;setTimeout(()=>go("conta"),0)}if(_e==="SIGNED_OUT")RECUP=false;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;loadEv();loadCars();loadConta();loadLoja();loadMercado();loadFeed();verifica()},0)});
 addEventListener("hashchange",verifica);
 addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id&&e.target.id.indexOf("rc-")===0){const b=document.querySelector('[data-a="rc"][data-id="'+e.target.id.slice(3)+'"]');if(b)b.click()}});
 setInterval(()=>{const a=document.activeElement;if(user&&!document.hidden&&$("encontros").classList.contains("on")&&!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA")))loadEv()},15000);
