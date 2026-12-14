@@ -115,7 +115,8 @@ const wa=t=>"https://wa.me/"+WA+"?text="+encodeURIComponent(t);
 const msg=t=>{const m=$("msg");if(m)m.textContent=t};
 const fmt=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"});
 function go(t){document.querySelectorAll("nav button,section").forEach(x=>x.classList.remove("on"));document.querySelector('nav [data-id="'+t+'"]').classList.add("on");$(t).classList.add("on");scrollTo(0,0)}
-let CARS=[],CM={};
+let CARS=[],CM={},CMP={};
+let FECHOU=false;
 const ABERTOS=new Set();
 async function loadEv(){
  const {data,error}=await SB.from("events").select("*").order("data");
@@ -148,6 +149,7 @@ async function loadCars(){
  if(error){$("gar").innerHTML='<div class="card muted">Não foi possível carregar a garagem.</div>';return}
  const a=await SB.rpc("contagem_presencas");
  CM={};(a.data||[]).forEach(r=>CM[r.user_id]=Number(r.total));
+ const cp=await SB.rpc("contagem_campeoes");CMP={};(cp.data||[]).forEach(r=>CMP[r.user_id]=Number(r.vezes));
  CARS=data;
  const bs=CARS.filter(niver);$("niver").innerHTML=bs.length?`<div class="card chama" style="text-align:center">🎂 Hoje é aniversário de <b>${bs.map(c=>esc(c.nome)).join(", ")}</b>! Parabéns! 🎉</div>`:"";
  renderGar();
@@ -199,23 +201,34 @@ async function compartilhar(id){
 }
 let POSTS=[],VOT={},FEEDV="feed";
 const semanaAtual=()=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toLocaleDateString("sv-SE")};
+const dm=s=>new Date(s+"T12:00:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
+const faixa=s=>{const d=new Date(s+"T12:00:00");d.setDate(d.getDate()+6);return "Semana de "+dm(s)+" a "+d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})};
 async function loadFeed(){
  const el=$("fd");
  if(!user){el.innerHTML='<div class="card"><h2>Feed da semana</h2><p class="muted">Entre na sua conta para ver e postar.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
  const {data:me}=await SB.from("cars").select("nome,modelo,aprovado").eq("user_id",user.id).maybeSingle();
  if(!me||!me.aprovado){el.innerHTML='<div class="card"><h2>Feed da semana</h2><p class="muted">O Feed é só para membros aprovados. Cadastre seu carro na aba Conta e aguarde a aprovação.</p></div>';return}
- const [a,b]=await Promise.all([SB.from("posts").select("*").eq("semana",semanaAtual()).order("created_at",{ascending:false}),SB.rpc("contagem_votos")]);
+ const [a,b,c]=await Promise.all([SB.from("posts").select("*").eq("semana",semanaAtual()).order("created_at",{ascending:false}),SB.rpc("contagem_votos"),SB.from("campeoes").select("*").order("semana",{ascending:false}).limit(80)]);
  if(a.error){el.innerHTML='<div class="card muted">Não foi possível carregar o feed.</div>';return}
  POSTS=a.data;VOT={};(b.data||[]).forEach(r=>VOT[r.post_id]={n:Number(r.n_votos),eu:r.eu});
+ const CP=c.data||[];
  const v=id=>VOT[id]||{n:0,eu:false},meu=POSTS.find(p=>p.user_id===user.id);
- const chips=[["feed","Feed"],["rank","Ranking"]].map(t=>`<button class="chip${FEEDV===t[0]?" on":""}" data-a="fv" data-id="${t[0]}">${t[1]}</button>`).join("");
+ const chips=[["feed","Feed"],["rank","Ranking"],["camp","Campeões"]].map(t=>`<button class="chip${FEEDV===t[0]?" on":""}" data-a="fv" data-id="${t[0]}">${t[1]}</button>`).join("");
  let corpo;
  if(FEEDV==="feed"){
+  const ult=CP.length?CP.filter(x=>x.semana===CP[0].semana):[];
+  const faixaC=ult.length?`<div class="card chama" style="text-align:center">🏆 Campeão${ult.length>1?"s":""} da ${faixa(ult[0].semana).toLowerCase()}:<br><b>${ult.map(x=>esc(x.nome)).join(" e ")}</b></div>`:"";
   const caixa=meu?'<div class="card muted">✅ Você já postou nesta semana. Volte na próxima segunda!</div>':'<div class="card"><h2>Sua foto da semana</h2><input id="fl" maxlength="140" placeholder="Legenda (opcional)"><input id="ff" type="file" accept="image/*"><button class="btn" data-a="fpub">Publicar</button><div class="msg" id="msg7"></div></div>';
-  corpo=caixa+(POSTS.map(p=>`<div class="card"><img class="pfull" src="${esc(p.foto_url)}" loading="lazy" alt=""><b>${esc(p.nome)}</b> <span class="muted">${esc(p.modelo)}</span>${p.legenda?`<p style="margin:6px 0">${esc(p.legenda)}</p>`:""}<div class="row" style="margin-top:8px"><button class="btn small${v(p.id).eu?"":" alt"}" data-a="fvt" data-id="${p.id}"${p.user_id===user.id?" disabled":""}>🔥 ${v(p.id).n}</button>${(p.user_id===user.id||admin)?`<button class="lnk" data-a="fdel" data-id="${p.id}">Apagar</button>`:""}</div></div>`).join("")||'<div class="card muted">Nenhuma foto ainda nesta semana. Seja o primeiro!</div>');
- }else{
+  corpo=faixaC+caixa+(POSTS.map(p=>`<div class="card"><img class="pfull" src="${esc(p.foto_url)}" loading="lazy" alt=""><b>${esc(p.nome)}</b> <span class="muted">${esc(p.modelo)}</span>${p.legenda?`<p style="margin:6px 0">${esc(p.legenda)}</p>`:""}<div class="row" style="margin-top:8px"><button class="btn small${v(p.id).eu?"":" alt"}" data-a="fvt" data-id="${p.id}"${p.user_id===user.id?" disabled":""}>🔥 ${v(p.id).n}</button>${(p.user_id===user.id||admin)?`<button class="lnk" data-a="fdel" data-id="${p.id}">Apagar</button>`:""}</div></div>`).join("")||'<div class="card muted">Nenhuma foto ainda nesta semana. Seja o primeiro!</div>');
+ }else if(FEEDV==="rank"){
   const L=POSTS.slice().sort((p,q)=>v(q.id).n-v(p.id).n||(p.created_at<q.created_at?-1:1));
   corpo='<div class="card"><h2>Ranking da semana</h2>'+(L.map((p,i)=>`<div class="item"><b>${["🥇","🥈","🥉"][i]||(i+1)+"º"} ${esc(p.nome)}${p.user_id===user.id?" (você)":""}</b> <span class="muted">${esc(p.modelo)}</span><div class="muted">🔥 ${v(p.id).n} voto${v(p.id).n===1?"":"s"}</div></div>`).join("")||'<p class="muted">Ainda não há fotos nesta semana.</p>')+'<p class="muted" style="font-size:12px">A semana fecha na segunda-feira, à meia-noite.</p></div>';
+ }else{
+  const por={};CP.forEach(x=>{(por[x.semana]=por[x.semana]||[]).push(x)});
+  const sems=Object.keys(por).sort().reverse(),tit={};
+  CP.forEach(x=>tit[x.user_id]=(tit[x.user_id]||0)+1);
+  const top=Object.keys(tit).sort((p,q)=>tit[q]-tit[p]).slice(0,5).map(u=>{const x=CP.find(z=>z.user_id===u);return `<div class="muted">${tit[u]>=5?"👑":"🏆"} ${esc(x.nome)} · ${tit[u]}×</div>`}).join("");
+  corpo=(sems.length?`<div class="card"><h2>Mais títulos</h2>${top}</div>`:"")+(sems.map(s=>`<div class="card"><h2>${faixa(s)}</h2>${por[s].map(x=>`<div class="item"><img class="pfull" src="${esc(x.foto_url)}" loading="lazy" alt=""><b>🏆 ${esc(x.nome)}</b> <span class="muted">${esc(x.modelo)} · 🔥 ${x.votos}</span>${x.legenda?`<p style="margin:6px 0">${esc(x.legenda)}</p>`:""}${admin?`<button class="lnk" data-a="cdel" data-id="${s}_${x.user_id}">Remover título</button>`:""}</div>`).join("")}</div>`).join("")||'<div class="card muted">Ainda não há campeões. O primeiro sai quando a semana fechar, na segunda-feira.</div>');
  }
  el.innerHTML=`<div class="chips">${chips}</div>`+corpo;
 }
@@ -230,6 +243,11 @@ async function publicarFoto(){
  const r=await SB.from("posts").insert({nome:me.nome,modelo:me.modelo,foto_url,caminho,legenda:$("fl").value.trim()||null});
  if(r.error){await SB.storage.from("fotos").remove([caminho]);$("msg7").textContent=r.error.code==="23505"?"Você já postou nesta semana.":"Erro: "+r.error.message;return}
  loadFeed();
+}
+async function fechar(){
+ const r=await SB.rpc("fechar_semanas");if(r.error)return;
+ const o=await SB.rpc("fotos_orfas");
+ if(!o.error&&o.data&&o.data.length)await SB.storage.from("fotos").remove(o.data.map(x=>x.name));
 }
 async function votar(id){
  const x=VOT[id];
@@ -268,12 +286,12 @@ async function salvarProduto(){
  }catch(err){$("msg4").textContent="Erro: "+err.message}
 }
 function renderGar(){
- $("gar").innerHTML=CARS.map(c=>`<div class="card car" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${niver(c)?' <span class="selo">🎂 Aniversário hoje!</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0)}${admin?`<div><button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button></div>`:""}</div>`).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
+ $("gar").innerHTML=CARS.map(c=>`<div class="card car" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${niver(c)?' <span class="selo">🎂 Aniversário hoje!</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0,CMP[c.user_id]||0)}${admin?`<div><button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button></div>`:""}</div>`).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
 }
 function perfil(id){
  const c=CARS.find(x=>x.id===id);if(!c)return;
  const p=$("perfil");
- p.innerHTML=`<button class="lnk" data-a="pc">← Voltar</button><div class="card">${c.foto_url?`<img class="pimg" style="aspect-ratio:auto;max-height:60vh" src="${esc(c.foto_url)}" alt="">`:""}<h2>${esc(c.nome)}${niver(c)?" 🎂":""}</h2>${niver(c)?`<p class="msg">🎉 Hoje é aniversário de ${esc(c.nome)}! Dê os parabéns!</p>`:""}<div class="muted">${esc(c.modelo)}</div>${fichaHtml(c)}${selosHtml(CM[c.user_id]||0)}</div>`;
+ p.innerHTML=`<button class="lnk" data-a="pc">← Voltar</button><div class="card">${c.foto_url?`<img class="pimg" style="aspect-ratio:auto;max-height:60vh" src="${esc(c.foto_url)}" alt="">`:""}<h2>${esc(c.nome)}${niver(c)?" 🎂":""}</h2>${niver(c)?`<p class="msg">🎉 Hoje é aniversário de ${esc(c.nome)}! Dê os parabéns!</p>`:""}<div class="muted">${esc(c.modelo)}</div>${fichaHtml(c)}${selosHtml(CM[c.user_id]||0,CMP[c.user_id]||0)}</div>`;
  p.style.display="block";p.scrollTop=0;
 }
 async function loadConta(){
@@ -282,7 +300,8 @@ async function loadConta(){
  if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password" autocapitalize="none" autocorrect="off"><label class="muted"><input type="checkbox" style="width:auto;margin:0 6px 0 0" data-a="vs">Mostrar senha</label><div id="cap" style="margin:8px 0"></div><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><button class="lnk" data-a="rst">Esqueci minha senha</button><div class="msg" id="msg"></div></div>';renderCaptcha();return}
  const {data:c}=await SB.from("cars").select("*").eq("user_id",user.id).maybeSingle();
  const ck=await SB.from("checkins").select("event_id",{count:"exact",head:true}).eq("user_id",user.id);const tot=ck.count||0;
- let h=(c&&c.aprovado?cartao(c,tot):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo (ex: Citroën C4 VTR)" value="${esc(c&&c.modelo)}"><input id="ca" type="number" inputmode="numeric" placeholder="Ano" value="${esc(c&&c.ano)}"><input id="cmo" placeholder="Motor (ex: 1.6, 2.0)" value="${esc(c&&c.motor)}"><input id="cp" type="number" inputmode="numeric" placeholder="Potência em cv (opcional)" value="${esc(c&&c.potencia)}">${sel("cas",["Aspiração","Aspirado","Turbo","Supercharger"],c&&c.aspiracao)}${sel("ces",["Estado do carro","Original","Leve modificação","Preparado"],c&&c.estado)}${sel("cc",["Câmbio","Manual","Automático"],c&&c.cambio)}<input id="ci" placeholder="Instagram do carro (opcional)" value="${esc(c&&c.instagram)}"><div class="muted">Aniversário (opcional, só dia e mês). Os membros veem 🎂 no seu dia.</div><div class="row" style="gap:8px">${selN("cbd","Dia",Array.from({length:31},(_,i)=>[i+1,i+1]),c&&c.nasc_dia)}${selN("cbm","Mês",MESES.map((t,i)=>[i+1,t]),c&&c.nasc_mes)}</div><textarea id="co" maxlength="500" rows="4" placeholder="Observações: coletor 4 em 1, suspensão, escape...">${esc(c&&c.obs)}</textarea><div class="muted">Foto do carro</div><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div>${senhaCard(false)}<button class="btn alt" data-a="out">Sair</button>`;
+ const cc=await SB.rpc("contagem_campeoes");const meusK=Number(((cc.data||[]).find(r=>r.user_id===user.id)||{}).vezes||0);
+ let h=(c&&c.aprovado?cartao(c,tot,meusK):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo (ex: Citroën C4 VTR)" value="${esc(c&&c.modelo)}"><input id="ca" type="number" inputmode="numeric" placeholder="Ano" value="${esc(c&&c.ano)}"><input id="cmo" placeholder="Motor (ex: 1.6, 2.0)" value="${esc(c&&c.motor)}"><input id="cp" type="number" inputmode="numeric" placeholder="Potência em cv (opcional)" value="${esc(c&&c.potencia)}">${sel("cas",["Aspiração","Aspirado","Turbo","Supercharger"],c&&c.aspiracao)}${sel("ces",["Estado do carro","Original","Leve modificação","Preparado"],c&&c.estado)}${sel("cc",["Câmbio","Manual","Automático"],c&&c.cambio)}<input id="ci" placeholder="Instagram do carro (opcional)" value="${esc(c&&c.instagram)}"><div class="muted">Aniversário (opcional, só dia e mês). Os membros veem 🎂 no seu dia.</div><div class="row" style="gap:8px">${selN("cbd","Dia",Array.from({length:31},(_,i)=>[i+1,i+1]),c&&c.nasc_dia)}${selN("cbm","Mês",MESES.map((t,i)=>[i+1,t]),c&&c.nasc_mes)}</div><textarea id="co" maxlength="500" rows="4" placeholder="Observações: coletor 4 em 1, suspensão, escape...">${esc(c&&c.obs)}</textarea><div class="muted">Foto do carro</div><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div>${senhaCard(false)}<button class="btn alt" data-a="out">Sair</button>`;
  if(admin){
   const {data:p}=await SB.from("cars").select("*").eq("aprovado",false);
   h+=`<div class="card" style="margin-top:12px"><h2>Admin: novo encontro</h2><input id="et" placeholder="Título (ex: Encontro Underground)"><input id="ed" type="date"><input id="eh" placeholder="Horário (ex: 19h)"><input id="el" placeholder="Local"><div class="muted">Foto do encontro (opcional)</div><input id="ef" type="file" accept="image/*"><button class="btn" data-a="ev">Publicar encontro</button><div class="msg" id="msg2"></div></div><div class="card"><h2>Admin: aprovar carros</h2>`+((p||[]).map(x=>`<div class="item">${x.foto_url?`<img class="pimg" src="${esc(x.foto_url)}" alt="">`:""}<b>${esc(x.nome)}</b><div class="muted">${esc(x.modelo)}</div><button class="lnk" data-a="ok" data-id="${x.id}">Aprovar</button> <button class="lnk" data-a="rm" data-id="${x.id}">Remover</button></div>`).join("")||'<p class="muted">Nenhum carro pendente.</p>')+"</div>";
@@ -290,7 +309,7 @@ async function loadConta(){
  el.innerHTML=h;
 }
 const SELOS=[[3,"⚡","Frequente"],[5,"⭐","Veterano"],[10,"🏆","Lenda"]];
-function selosHtml(n){return '<div>'+'<span class="selo">🏁 '+n+' encontro'+(n===1?'':'s')+'</span>'+SELOS.filter(s=>n>=s[0]).map(s=>'<span class="selo">'+s[1]+' '+s[2]+'</span>').join("")+'</div>'}
+function selosHtml(n,k){return '<div>'+'<span class="selo">🏁 '+n+' encontro'+(n===1?'':'s')+'</span>'+(k?'<span class="selo">'+(k>=5?'👑':'🏆')+' Campeão ×'+k+'</span>':'')+SELOS.filter(s=>n>=s[0]).map(s=>'<span class="selo">'+s[1]+' '+s[2]+'</span>').join("")+'</div>'}
 const sel=(id,ops,v)=>`<select id="${id}"><option value="">${ops[0]}</option>${ops.slice(1).map(o=>`<option${o===v?" selected":""}>${o}</option>`).join("")}</select>`;
 function resumo(c){return [((c.motor||"")+(c.aspiracao?" "+c.aspiracao:"")).trim(),c.potencia?c.potencia+" cv":"",c.estado||"",c.ano||""].filter(Boolean).join(" · ")}
 function fichaHtml(c){
@@ -298,11 +317,11 @@ function fichaHtml(c){
  const ig=(c.instagram||"").replace(/^.*instagram\.com\//i,"").replace(/^@/,"").split(/[\/?]/)[0];
  return (ch?`<div>${ch}</div>`:"")+(c.obs?`<p class="muted" style="white-space:pre-wrap">${esc(c.obs)}</p>`:"")+(/^[A-Za-z0-9._]{1,30}$/.test(ig)?`<p><a class="lnk" target="_blank" rel="noopener" href="https://instagram.com/${ig}">📸 @${ig}</a></p>`:"");
 }
-function cartao(c,n){
+function cartao(c,n,k){
  const url=location.origin+location.pathname+"#v="+user.id;
  let q="";try{const k=qrcode(0,"M");k.addData(url);k.make();q=k.createSvgTag(4,0)}catch(e){}
  const d=new Date(user.created_at).toLocaleDateString("pt-BR",{month:"2-digit",year:"numeric"});
- return `<div class="cart"><div><img class="cl" src="${document.querySelector(".logo").src}" alt=""><small>MEMBRO</small><b>${esc(c.nome)}</b><span>${esc(c.modelo)}</span>${resumo(c)?`<small style="margin-top:4px;color:#fdba74">${esc(resumo(c))}</small>`:""}${niver(c)?'<small style="color:#fdba74">🎂 Feliz aniversário!</small>':""}<small>Nº ${user.id.slice(0,6).toUpperCase()} · desde ${d}</small><div style="margin-top:6px">${selosHtml(n)}</div></div>${q?`<div class="qr">${q}</div>`:""}</div>`;
+ return `<div class="cart"><div><img class="cl" src="${document.querySelector(".logo").src}" alt=""><small>MEMBRO</small><b>${esc(c.nome)}</b><span>${esc(c.modelo)}</span>${resumo(c)?`<small style="margin-top:4px;color:#fdba74">${esc(resumo(c))}</small>`:""}${niver(c)?'<small style="color:#fdba74">🎂 Feliz aniversário!</small>':""}<small>Nº ${user.id.slice(0,6).toUpperCase()} · desde ${d}</small><div style="margin-top:6px">${selosHtml(n,k)}</div></div>${q?`<div class="qr">${q}</div>`:""}</div>`;
 }
 async function verifica(){
  const m=location.hash.match(/^#v=([0-9a-f-]{36})$/);if(!m||!admin)return;
@@ -369,6 +388,7 @@ document.addEventListener("click",async e=>{
  else if(a==="rs")await rsvp(id);
  else if(a==="lv")lojaVis(id);
  else if(a==="fv"){FEEDV=id;loadFeed()}
+ else if(a==="cdel"&&confirm("Remover este título de campeão?")){const q=id.split("_");await SB.from("campeoes").delete().eq("semana",q[0]).eq("user_id",q[1]);loadFeed();loadCars()}
  else if(a==="fpub")publicarFoto();
  else if(a==="fvt")votar(id);
  else if(a==="fdel"&&confirm("Apagar esta postagem?"))apagarPost(id);
@@ -401,7 +421,7 @@ document.addEventListener("click",async e=>{
  else if(a==="rm"){await SB.from("cars").delete().eq("id",id);loadConta()}
  else if(a==="del"&&confirm("Excluir este encontro?")){await SB.from("events").delete().eq("id",id);loadEv()}
 });
-SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;if(_e==="PASSWORD_RECOVERY"){RECUP=true;setTimeout(()=>go("conta"),0)}if(_e==="SIGNED_OUT")RECUP=false;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;loadEv();loadCars();loadConta();loadLoja();loadMercado();loadFeed();verifica()},0)});
+SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;if(_e==="PASSWORD_RECOVERY"){RECUP=true;setTimeout(()=>go("conta"),0)}if(_e==="SIGNED_OUT")RECUP=false;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;if(user&&!FECHOU){FECHOU=true;await fechar()}loadEv();loadCars();loadConta();loadLoja();loadMercado();loadFeed();verifica()},0)});
 addEventListener("hashchange",verifica);
 addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id&&e.target.id.indexOf("rc-")===0){const b=document.querySelector('[data-a="rc"][data-id="'+e.target.id.slice(3)+'"]');if(b)b.click()}});
 setInterval(()=>{const a=document.activeElement;if(user&&!document.hidden&&$("encontros").classList.contains("on")&&!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA")))loadEv()},15000);
