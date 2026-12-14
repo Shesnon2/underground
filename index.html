@@ -117,6 +117,7 @@ const fmt=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short"
 function go(t){document.querySelectorAll("nav button,section").forEach(x=>x.classList.remove("on"));document.querySelector('nav [data-id="'+t+'"]').classList.add("on");$(t).classList.add("on");scrollTo(0,0)}
 let CARS=[],CM={},CMP={};
 let FECHOU=false;
+const pts=c=>(CM[c.user_id]||0)+3*(CMP[c.user_id]||0);
 const ABERTOS=new Set();
 async function loadEv(){
  const {data,error}=await SB.from("events").select("*").order("data");
@@ -150,7 +151,7 @@ async function loadCars(){
  const a=await SB.rpc("contagem_presencas");
  CM={};(a.data||[]).forEach(r=>CM[r.user_id]=Number(r.total));
  const cp=await SB.rpc("contagem_campeoes");CMP={};(cp.data||[]).forEach(r=>CMP[r.user_id]=Number(r.vezes));
- CARS=data;
+ CARS=data.slice().sort((p,q)=>pts(q)-pts(p)||(CMP[q.user_id]||0)-(CMP[p.user_id]||0)||(CM[q.user_id]||0)-(CM[p.user_id]||0)||(p.created_at<q.created_at?1:-1));
  const bs=CARS.filter(niver);$("niver").innerHTML=bs.length?`<div class="card chama" style="text-align:center">🎂 Hoje é aniversário de <b>${bs.map(c=>esc(c.nome)).join(", ")}</b>! Parabéns! 🎉</div>`:"";
  renderGar();
 }
@@ -286,7 +287,7 @@ async function salvarProduto(){
  }catch(err){$("msg4").textContent="Erro: "+err.message}
 }
 function renderGar(){
- $("gar").innerHTML=CARS.map(c=>`<div class="card car" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${niver(c)?' <span class="selo">🎂 Aniversário hoje!</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0,CMP[c.user_id]||0)}${admin?`<div><button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button></div>`:""}</div>`).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
+ $("gar").innerHTML=(CARS.length?'<p class="muted" style="font-size:12px;margin:0 0 8px">Ordenado por conquistas: encontros e títulos de campeão.</p>':"")+CARS.map(c=>`<div class="card car" data-a="pf" data-id="${c.id}">${c.foto_url?`<img src="${esc(c.foto_url)}" loading="lazy" alt="">`:""}<b>${esc(c.nome)}</b>${niver(c)?' <span class="selo">🎂 Aniversário hoje!</span>':""}<div class="muted">${esc(c.modelo)}</div>${resumo(c)?`<div class="muted">${esc(resumo(c))}</div>`:""}${selosHtml(CM[c.user_id]||0,CMP[c.user_id]||0)}${admin?`<div><button class="lnk" data-a="rg" data-id="${c.id}">Remover da garagem</button></div>`:""}</div>`).join("")||'<div class="card muted">Nenhum carro aprovado ainda. Cadastre o seu na aba Conta.</div>';
 }
 function perfil(id){
  const c=CARS.find(x=>x.id===id);if(!c)return;
