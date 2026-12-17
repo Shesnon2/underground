@@ -137,7 +137,7 @@ async function loadEv(){
  document.querySelectorAll(".chat").forEach(x=>x.scrollTop=x.scrollHeight);
 }
 async function rsvp(id){
- const {data:c}=await SB.from("cars").select("nome,modelo").eq("user_id",user.id).maybeSingle();
+ const {data:c}=await primeiroCarro();
  if(!c){alert("Cadastre seu carro na aba Conta antes de confirmar presença.");go("conta");return}
  const {data:j}=await SB.from("rsvps").select("event_id").eq("event_id",id).eq("user_id",user.id);
  const r=j&&j.length?await SB.from("rsvps").delete().eq("event_id",id).eq("user_id",user.id):await SB.from("rsvps").insert({event_id:id,user_id:user.id,nome:c.nome,modelo:c.modelo});
@@ -151,8 +151,8 @@ async function loadCars(){
  const a=await SB.rpc("contagem_presencas");
  CM={};(a.data||[]).forEach(r=>CM[r.user_id]=Number(r.total));
  const cp=await SB.rpc("contagem_campeoes");CMP={};(cp.data||[]).forEach(r=>CMP[r.user_id]=Number(r.vezes));
- CARS=data.slice().sort((p,q)=>pts(q)-pts(p)||(CMP[q.user_id]||0)-(CMP[p.user_id]||0)||(CM[q.user_id]||0)-(CM[p.user_id]||0)||(p.created_at<q.created_at?1:-1));
- const bs=CARS.filter(niver);$("niver").innerHTML=bs.length?`<div class="card chama" style="text-align:center">🎂 Hoje é aniversário de <b>${bs.map(c=>esc(c.nome)).join(", ")}</b>! Parabéns! 🎉</div>`:"";
+ CARS=data.slice().sort((p,q)=>pts(q)-pts(p)||(CMP[q.user_id]||0)-(CMP[p.user_id]||0)||(CM[q.user_id]||0)-(CM[p.user_id]||0)||(p.user_id<q.user_id?-1:p.user_id>q.user_id?1:0)||(p.created_at<q.created_at?1:-1));
+ const bs=CARS.filter(niver).filter((c,i,a)=>a.findIndex(z=>z.user_id===c.user_id)===i);$("niver").innerHTML=bs.length?`<div class="card chama" style="text-align:center">🎂 Hoje é aniversário de <b>${bs.map(c=>esc(c.nome)).join(", ")}</b>! Parabéns! 🎉</div>`:"";
  renderGar();
 }
 const hr=t=>new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
@@ -166,7 +166,7 @@ function lojaVis(id){document.querySelectorAll("#loja > .chips .chip").forEach(c
 async function loadMercado(){
  const el=$("mc");
  if(!user){el.innerHTML='<div class="card"><h2>Mercado UG</h2><p class="muted">Entre na sua conta para ver e criar anúncios.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
- const {data:me}=await SB.from("cars").select("nome,aprovado").eq("user_id",user.id).maybeSingle();
+ const {data:me}=await primeiroCarro();
  if(!me||!me.aprovado){el.innerHTML='<div class="card"><h2>Mercado UG</h2><p class="muted">O Mercado é só para membros aprovados. Cadastre seu carro na aba Conta e aguarde a aprovação.</p></div>';return}
  const {data,error}=await SB.from("anuncios").select("*").order("created_at",{ascending:false});
  if(error){el.innerHTML='<div class="card muted">Não foi possível carregar os anúncios.</div>';return}
@@ -186,7 +186,7 @@ async function publicarAnuncio(){
  if(w.length<12||w.length>13){$("msg5").textContent="WhatsApp inválido. Use DDD + número.";return}
  try{
   $("msg5").textContent="Publicando...";
-  const {data:me}=await SB.from("cars").select("nome").eq("user_id",user.id).maybeSingle();
+  const {data:me}=await primeiroCarro();
   const up=async f=>{if(!f)return null;const path=user.id+"/an-"+Date.now()+"-"+Math.random().toString(36).slice(2,6)+".jpg";const r=await SB.storage.from("fotos").upload(path,await redim(f),{contentType:"image/jpeg"});if(r.error)throw r.error;return SB.storage.from("fotos").getPublicUrl(path).data.publicUrl};
   const fotos=[];for(const id of ["a1","a2","a3"])fotos.push(await up($(id).files[0]));
   const r=await SB.from("anuncios").insert({nome:me.nome,titulo,categoria:$("ac").value,preco:$("ap").value.trim()||null,descricao:$("ad").value.trim()||null,whatsapp:w,foto1:fotos[0],foto2:fotos[1],foto3:fotos[2]});
@@ -207,7 +207,7 @@ const faixa=s=>{const d=new Date(s+"T12:00:00");d.setDate(d.getDate()+6);return 
 async function loadFeed(){
  const el=$("fd");
  if(!user){el.innerHTML='<div class="card"><h2>Feed da semana</h2><p class="muted">Entre na sua conta para ver e postar.</p><button class="btn" data-a="go" data-id="conta">Entrar ou cadastrar</button></div>';return}
- const {data:me}=await SB.from("cars").select("nome,modelo,aprovado").eq("user_id",user.id).maybeSingle();
+ const mc=(await meusCarros()).filter(x=>x.aprovado),me=mc[0]||null;
  if(!me||!me.aprovado){el.innerHTML='<div class="card"><h2>Feed da semana</h2><p class="muted">O Feed é só para membros aprovados. Cadastre seu carro na aba Conta e aguarde a aprovação.</p></div>';return}
  const [a,b,c]=await Promise.all([SB.from("posts").select("*").eq("semana",semanaAtual()).order("created_at",{ascending:false}),SB.rpc("contagem_votos"),SB.from("campeoes").select("*").order("semana",{ascending:false}).limit(80)]);
  if(a.error){el.innerHTML='<div class="card muted">Não foi possível carregar o feed.</div>';return}
@@ -219,7 +219,7 @@ async function loadFeed(){
  if(FEEDV==="feed"){
   const ult=CP.length?CP.filter(x=>x.semana===CP[0].semana):[];
   const faixaC=ult.length?`<div class="card chama" style="text-align:center">🏆 Campeão${ult.length>1?"s":""} da ${faixa(ult[0].semana).toLowerCase()}:<br><b>${ult.map(x=>esc(x.nome)).join(" e ")}</b></div>`:"";
-  const caixa=meu?'<div class="card muted">✅ Você já postou nesta semana. Volte na próxima segunda!</div>':'<div class="card"><h2>Sua foto da semana</h2><input id="fl" maxlength="140" placeholder="Legenda (opcional)"><input id="ff" type="file" accept="image/*"><button class="btn" data-a="fpub">Publicar</button><div class="msg" id="msg7"></div></div>';
+  const caixa=meu?'<div class="card muted">✅ Você já postou nesta semana. Volte na próxima segunda!</div>':'<div class="card"><h2>Sua foto da semana</h2>'+(mc.length>1?'<select id="fcar">'+mc.map(x=>'<option value="'+x.id+'">'+esc(x.modelo)+'</option>').join("")+'</select>':'')+'<input id="fl" maxlength="140" placeholder="Legenda (opcional)"><input id="ff" type="file" accept="image/*"><button class="btn" data-a="fpub">Publicar</button><div class="msg" id="msg7"></div></div>';
   corpo=faixaC+caixa+(POSTS.map(p=>`<div class="card"><img class="pfull" src="${esc(p.foto_url)}" loading="lazy" alt=""><b>${esc(p.nome)}</b> <span class="muted">${esc(p.modelo)}</span>${p.legenda?`<p style="margin:6px 0">${esc(p.legenda)}</p>`:""}<div class="row" style="margin-top:8px"><button class="btn small${v(p.id).eu?"":" alt"}" data-a="fvt" data-id="${p.id}"${p.user_id===user.id?" disabled":""}>🔥 ${v(p.id).n}</button>${(p.user_id===user.id||admin)?`<button class="lnk" data-a="fdel" data-id="${p.id}">Apagar</button>`:""}</div></div>`).join("")||'<div class="card muted">Nenhuma foto ainda nesta semana. Seja o primeiro!</div>');
  }else if(FEEDV==="rank"){
   const L=POSTS.slice().sort((p,q)=>v(q.id).n-v(p.id).n||(p.created_at<q.created_at?-1:1));
@@ -235,7 +235,7 @@ async function loadFeed(){
 }
 async function publicarFoto(){
  const f=$("ff").files[0];if(!f){$("msg7").textContent="Escolha uma foto.";return}
- const {data:me}=await SB.from("cars").select("nome,modelo").eq("user_id",user.id).maybeSingle();
+ const cs0=await meusCarros(),sl=$("fcar"),me=(sl&&cs0.find(x=>x.id===sl.value))||cs0.find(x=>x.aprovado)||cs0[0];
  $("msg7").textContent="Publicando...";
  const caminho=user.id+"/feed-"+Date.now()+".jpg";
  const up=await SB.storage.from("fotos").upload(caminho,await redim(f),{contentType:"image/jpeg"});
@@ -262,6 +262,13 @@ async function apagarPost(id){
  if(r.error){alert("Erro: "+r.error.message);return}
  if(p&&p.caminho)await SB.storage.from("fotos").remove([p.caminho]);
  loadFeed();
+}
+let EDITC=null,EDITID=null;
+async function meusCarros(){const r=await SB.from("cars").select("*").eq("user_id",user.id).order("created_at");return r.data||[]}
+async function primeiroCarro(){const cs=await meusCarros();return {data:cs.find(x=>x.aprovado)||cs[0]||null}}
+function seletorCarros(cs,c){
+ if(!cs.length)return "";
+ return '<select id="csel">'+cs.map((x,i)=>'<option value="'+x.id+'"'+(c&&c.id===x.id?" selected":"")+'>Carro '+(i+1)+': '+esc(x.modelo)+(x.aprovado?"":" (pendente)")+'</option>').join("")+(cs.length<3?'<option value="novo"'+(!c?" selected":"")+'>➕ Adicionar outro carro</option>':"")+'</select>';
 }
 let PROD=[],EDIT=null;
 async function loadLoja(){
@@ -299,10 +306,13 @@ async function loadConta(){
  const el=$("ct");
  if(RECUP){el.innerHTML=senhaCard(true);return}
  if(!user){el.innerHTML='<div class="card"><h2>Entrar ou criar conta</h2><input id="em" type="email" placeholder="E-mail" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="pw" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password" autocapitalize="none" autocorrect="off"><label class="muted"><input type="checkbox" style="width:auto;margin:0 6px 0 0" data-a="vs">Mostrar senha</label><div id="cap" style="margin:8px 0"></div><button class="btn" data-a="in">Entrar</button><button class="btn alt" data-a="up">Criar conta</button><button class="lnk" data-a="rst">Esqueci minha senha</button><div class="msg" id="msg"></div></div>';renderCaptcha();return}
- const {data:c}=await SB.from("cars").select("*").eq("user_id",user.id).maybeSingle();
+ const cs=await meusCarros();
+ const c=cs.length?(EDITC==="novo"&&cs.length<3?null:(cs.find(x=>x.id===EDITC)||cs[0])):null;
+ EDITID=c?c.id:null;
+ const ap=cs.find(x=>x.aprovado)||null;
  const ck=await SB.from("checkins").select("event_id",{count:"exact",head:true}).eq("user_id",user.id);const tot=ck.count||0;
  const cc=await SB.rpc("contagem_campeoes");const meusK=Number(((cc.data||[]).find(r=>r.user_id===user.id)||{}).vezes||0);
- let h=(c&&c.aprovado?cartao(c,tot,meusK):"")+`<div class="card"><h2>Meu carro</h2><div class="muted">${esc(user.email)}</div>`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c&&c.nome)}"><input id="cm" placeholder="Modelo (ex: Citroën C4 VTR)" value="${esc(c&&c.modelo)}"><input id="ca" type="number" inputmode="numeric" placeholder="Ano" value="${esc(c&&c.ano)}"><input id="cmo" placeholder="Motor (ex: 1.6, 2.0)" value="${esc(c&&c.motor)}"><input id="cp" type="number" inputmode="numeric" placeholder="Potência em cv (opcional)" value="${esc(c&&c.potencia)}">${sel("cas",["Aspiração","Aspirado","Turbo","Supercharger"],c&&c.aspiracao)}${sel("ces",["Estado do carro","Original","Leve modificação","Preparado"],c&&c.estado)}${sel("cc",["Câmbio","Manual","Automático"],c&&c.cambio)}<input id="ci" placeholder="Instagram do carro (opcional)" value="${esc(c&&c.instagram)}"><div class="muted">Aniversário (opcional, só dia e mês). Os membros veem 🎂 no seu dia.</div><div class="row" style="gap:8px">${selN("cbd","Dia",Array.from({length:31},(_,i)=>[i+1,i+1]),c&&c.nasc_dia)}${selN("cbm","Mês",MESES.map((t,i)=>[i+1,t]),c&&c.nasc_mes)}</div><textarea id="co" maxlength="500" rows="4" placeholder="Observações: coletor 4 em 1, suspensão, escape...">${esc(c&&c.obs)}</textarea><div class="muted">Foto do carro</div><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button><div class="msg" id="msg"></div></div>${senhaCard(false)}<button class="btn alt" data-a="out">Sair</button>`;
+ let h=(ap?cartao(ap,tot,meusK):"")+`<div class="card"><h2>Meus carros</h2><div class="muted">${esc(user.email)}</div>${seletorCarros(cs,c)}`+(c?`<p class="msg">${c.aprovado?"✅ Aprovado: você aparece na Garagem":"⏳ Aguardando aprovação"}</p>`:"")+(c&&c.foto_url?`<img class="pimg" src="${esc(c.foto_url)}" alt="">`:"")+`<input id="cn" placeholder="Seu nome" value="${esc(c?c.nome:(cs[0]&&cs[0].nome))}"><input id="cm" placeholder="Modelo (ex: Citroën C4 VTR)" value="${esc(c&&c.modelo)}"><input id="ca" type="number" inputmode="numeric" placeholder="Ano" value="${esc(c&&c.ano)}"><input id="cmo" placeholder="Motor (ex: 1.6, 2.0)" value="${esc(c&&c.motor)}"><input id="cp" type="number" inputmode="numeric" placeholder="Potência em cv (opcional)" value="${esc(c&&c.potencia)}">${sel("cas",["Aspiração","Aspirado","Turbo","Supercharger"],c&&c.aspiracao)}${sel("ces",["Estado do carro","Original","Leve modificação","Preparado"],c&&c.estado)}${sel("cc",["Câmbio","Manual","Automático"],c&&c.cambio)}<input id="ci" placeholder="Instagram do carro (opcional)" value="${esc(c&&c.instagram)}"><div class="muted">Aniversário (opcional, só dia e mês). Os membros veem 🎂 no seu dia.</div><div class="row" style="gap:8px">${selN("cbd","Dia",Array.from({length:31},(_,i)=>[i+1,i+1]),(c||cs[0]||{}).nasc_dia)}${selN("cbm","Mês",MESES.map((t,i)=>[i+1,t]),(c||cs[0]||{}).nasc_mes)}</div><textarea id="co" maxlength="500" rows="4" placeholder="Observações: coletor 4 em 1, suspensão, escape...">${esc(c&&c.obs)}</textarea><div class="muted">Foto do carro</div><input id="cf" type="file" accept="image/*"><button class="btn" data-a="save">Salvar</button>${c?`<button class="btn alt" data-a="cdm" data-id="${c.id}">Remover este carro</button>`:""}<div class="msg" id="msg"></div></div>${senhaCard(false)}<button class="btn alt" data-a="out">Sair</button>`;
  if(admin){
   const {data:p}=await SB.from("cars").select("*").eq("aprovado",false);
   h+=`<div class="card" style="margin-top:12px"><h2>Admin: novo encontro</h2><input id="et" placeholder="Título (ex: Encontro Underground)"><input id="ed" type="date"><input id="eh" placeholder="Horário (ex: 19h)"><input id="el" placeholder="Local"><div class="muted">Foto do encontro (opcional)</div><input id="ef" type="file" accept="image/*"><button class="btn" data-a="ev">Publicar encontro</button><div class="msg" id="msg2"></div></div><div class="card"><h2>Admin: aprovar carros</h2>`+((p||[]).map(x=>`<div class="item">${x.foto_url?`<img class="pimg" src="${esc(x.foto_url)}" alt="">`:""}<b>${esc(x.nome)}</b><div class="muted">${esc(x.modelo)}</div><button class="lnk" data-a="ok" data-id="${x.id}">Aprovar</button> <button class="lnk" data-a="rm" data-id="${x.id}">Remover</button></div>`).join("")||'<p class="muted">Nenhum carro pendente.</p>')+"</div>";
@@ -327,12 +337,12 @@ function cartao(c,n,k){
 async function verifica(){
  const m=location.hash.match(/^#v=([0-9a-f-]{36})$/);if(!m||!admin)return;
  const uid=m[1],box=$("ver");
- const {data:c}=await SB.from("cars").select("*").eq("user_id",uid).maybeSingle();
+ const {data:cs}=await SB.from("cars").select("*").eq("user_id",uid);const c=(cs||[]).find(x=>x.aprovado)||(cs||[])[0];
  if(!c){box.innerHTML='<div class="card"><h2>Check-in de membro</h2><p class="msg">❌ Membro não encontrado</p></div>';return}
  const {data:ev}=await SB.from("events").select("id,titulo,data").order("data",{ascending:false}).limit(10);
  const {count}=await SB.from("checkins").select("event_id",{count:"exact",head:true}).eq("user_id",uid);
  const hoje=new Date().toLocaleDateString("sv-SE"),pad=((ev||[]).find(e=>e.data<=hoje)||(ev||[])[0]||{}).id;
- box.innerHTML=`<div class="card"><h2>Check-in de membro</h2><b>${esc(c.nome)}</b><div class="muted">${esc(c.modelo)}</div><p class="msg">${c.aprovado?"✅ Membro ativo":"⏳ Cadastro pendente de aprovação"} · ${count||0} encontro(s)</p>`+((ev||[]).length?`<select id="vev">${ev.map(e=>`<option value="${e.id}"${e.id===pad?" selected":""}>${fmt(e.data)} · ${esc(e.titulo)}</option>`).join("")}</select><button class="btn" data-a="ck" data-id="${uid}">Marcar presença</button>`:'<p class="muted">Crie um encontro primeiro.</p>')+'<div class="msg" id="msg3"></div></div>';
+ box.innerHTML=`<div class="card"><h2>Check-in de membro</h2><b>${esc(c.nome)}</b><div class="muted">${(cs||[]).map(x=>esc(x.modelo)).join(" · ")}</div><p class="msg">${c.aprovado?"✅ Membro ativo":"⏳ Cadastro pendente de aprovação"} · ${count||0} encontro(s)</p>`+((ev||[]).length?`<select id="vev">${ev.map(e=>`<option value="${e.id}"${e.id===pad?" selected":""}>${fmt(e.data)} · ${esc(e.titulo)}</option>`).join("")}</select><button class="btn" data-a="ck" data-id="${uid}">Marcar presença</button>`:'<p class="muted">Crie um encontro primeiro.</p>')+'<div class="msg" id="msg3"></div></div>';
  scrollTo(0,0);
 }
 function redim(f){return new Promise(ok=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height));const c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);c.toBlob(ok,"image/jpeg",.8)};i.src=URL.createObjectURL(f)})}
@@ -361,13 +371,15 @@ async function salvar(){
  const bd=parseInt($("cbd").value,10)||null,bm=parseInt($("cbm").value,10)||null;
  if((bd&&!bm)||(bm&&!bd)||(bd&&bm&&new Date(2024,bm-1,bd).getMonth()!==bm-1)){msg("Aniversário inválido.");return}
  msg("Salvando...");
- const {data:c}=await SB.from("cars").select("foto_url").eq("user_id",user.id).maybeSingle();
+ const c=EDITID?(await SB.from("cars").select("foto_url").eq("id",EDITID).maybeSingle()).data:null;
  let foto_url=c?c.foto_url:null;
  if(f){const path=user.id+"/"+Date.now()+".jpg";const up=await SB.storage.from("fotos").upload(path,await redim(f),{contentType:"image/jpeg"});
   if(up.error){msg("Erro ao enviar a foto: "+up.error.message);return}
   foto_url=SB.storage.from("fotos").getPublicUrl(path).data.publicUrl}
  const d={nome,modelo,foto_url,ano:ano||null,motor:$("cmo").value.trim()||null,potencia:pot||null,aspiracao:$("cas").value||null,estado:$("ces").value||null,cambio:$("cc").value||null,instagram:$("ci").value.trim()||null,obs:$("co").value.trim()||null,nasc_dia:bd,nasc_mes:bm};
- const r=c?await SB.from("cars").update(d).eq("user_id",user.id):await SB.from("cars").insert({...d,user_id:user.id,aprovado:false});
+ const r=EDITID?await SB.from("cars").update(d).eq("id",EDITID):await SB.from("cars").insert({...d,user_id:user.id,aprovado:false});
+ if(!r.error)await SB.from("cars").update({nasc_dia:bd,nasc_mes:bm}).eq("user_id",user.id);
+ EDITC=null;
  await loadConta();loadCars();
  msg(r.error?"Erro: "+r.error.message:c?"Salvo! Se mudou o nome ou a foto, o carro passa por nova aprovação.":"Enviado! Seu carro aparece na Garagem após a aprovação.");
 }
@@ -387,6 +399,7 @@ document.addEventListener("click",async e=>{
  const a=b.dataset.a,id=b.dataset.id;
  if(a==="go")go(id);
  else if(a==="rs")await rsvp(id);
+ else if(a==="cdm"&&confirm("Remover este carro? Se for seu único carro aprovado, você perde o acesso até cadastrar de novo e ser aprovado.")){const r=await SB.from("cars").delete().eq("id",id);if(r.error)alert("Erro: "+r.error.message);EDITC=null;await loadConta();loadCars()}
  else if(a==="lv")lojaVis(id);
  else if(a==="fv"){FEEDV=id;loadFeed()}
  else if(a==="cdel"&&confirm("Remover este título de campeão?")){const q=id.split("_");await SB.from("campeoes").delete().eq("semana",q[0]).eq("user_id",q[1]);loadFeed();loadCars()}
@@ -404,7 +417,7 @@ document.addEventListener("click",async e=>{
  else if(a==="mx"&&confirm("Excluir este anúncio?")){await SB.from("anuncios").delete().eq("id",id);loadMercado()}
  else if(a==="pf")perfil(id);
  else if(a==="pc")$("perfil").style.display="none";
- else if(a==="rc"){const t=$("rc-"+id).value.trim();if(!t)return;const {data:c}=await SB.from("cars").select("nome").eq("user_id",user.id).maybeSingle();if(!c){alert("Cadastre seu carro na aba Conta antes de comentar.");go("conta");return}const r=await SB.from("recados").insert({event_id:id,user_id:user.id,nome:c.nome,texto:t});if(r.error)alert("Erro: "+r.error.message);loadEv()}
+ else if(a==="rc"){const t=$("rc-"+id).value.trim();if(!t)return;const {data:c}=await primeiroCarro();if(!c){alert("Cadastre seu carro na aba Conta antes de comentar.");go("conta");return}const r=await SB.from("recados").insert({event_id:id,user_id:user.id,nome:c.nome,texto:t});if(r.error)alert("Erro: "+r.error.message);loadEv()}
  else if(a==="rd"&&confirm("Apagar este recado?")){await SB.from("recados").delete().eq("id",id);loadEv()}
  else if(a==="ps")salvarProduto();
  else if(a==="pcn"){EDIT=null;loadLoja()}
@@ -424,6 +437,7 @@ document.addEventListener("click",async e=>{
 });
 SB.auth.onAuthStateChange((_e,s)=>{user=s&&s.user||null;if(_e==="PASSWORD_RECOVERY"){RECUP=true;setTimeout(()=>go("conta"),0)}if(_e==="SIGNED_OUT")RECUP=false;setTimeout(async()=>{admin=user?((await SB.rpc("is_admin")).data===true):false;if(user&&!FECHOU){FECHOU=true;await fechar()}loadEv();loadCars();loadConta();loadLoja();loadMercado();loadFeed();verifica()},0)});
 addEventListener("hashchange",verifica);
+addEventListener("change",e=>{if(e.target&&e.target.id==="csel"){EDITC=e.target.value;loadConta()}});
 addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id&&e.target.id.indexOf("rc-")===0){const b=document.querySelector('[data-a="rc"][data-id="'+e.target.id.slice(3)+'"]');if(b)b.click()}});
 setInterval(()=>{const a=document.activeElement;if(user&&!document.hidden&&$("encontros").classList.contains("on")&&!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA")))loadEv()},15000);
 addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.e){d.open?ABERTOS.add(d.dataset.e):ABERTOS.delete(d.dataset.e)}},true);
